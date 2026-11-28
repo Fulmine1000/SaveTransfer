@@ -826,6 +826,7 @@
     exportPs2Card,
     inspectParamSfo,
     inspectPlayStationSaveFolder,
+    packagePlayStationSaveFolder,
     buildPs2Psu,
     exportPs2Psu,
     makeZip,
