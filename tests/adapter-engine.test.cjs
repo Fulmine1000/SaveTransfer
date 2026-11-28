@@ -210,3 +210,53 @@ test("rejects a GCI with a non-whole data block", () => {
   gci.set(Buffer.from("GAFE01", "ascii"), 0);
   assert.equal(A.detectGci(gci, "bad.gci").valid, false);
 });
+
+
+function makeSfo() {
+  const keys = Buffer.from("TITLE\0TITLE_ID\0CATEGORY\0", "ascii");
+  const fields = [
+    { key: 0, fmt: 0x0204, data: Buffer.from("Demo PSP Save\0", "utf8") },
+    { key: 6, fmt: 0x0204, data: Buffer.from("ULUS12345\0", "ascii") },
+    { key: 15, fmt: 0x0204, data: Buffer.from("MS\0", "ascii") }
+  ];
+  const indexStart = 20, keyStart = indexStart + fields.length * 16;
+  const dataStart = keyStart + keys.length;
+  const total = dataStart + fields.reduce((n, e) => n + e.data.length, 0);
+  const out = Buffer.alloc(total);
+  out.write("\0PSF", 0, "binary");
+  out.writeUInt32LE(0x00000101, 4);
+  out.writeUInt32LE(keyStart, 8);
+  out.writeUInt32LE(dataStart, 12);
+  out.writeUInt32LE(fields.length, 16);
+  let dataOffset = 0;
+  fields.forEach((e, i) => {
+    const off = indexStart + i * 16;
+    out.writeUInt16LE(e.key, off);
+    out.writeUInt16LE(e.fmt, off + 2);
+    out.writeUInt32LE(e.data.length, off + 4);
+    out.writeUInt32LE(e.data.length, off + 8);
+    out.writeUInt32LE(dataOffset, off + 12);
+    e.data.copy(out, dataStart + dataOffset);
+    dataOffset += e.data.length;
+  });
+  keys.copy(out, keyStart);
+  return out;
+}
+
+test("PARAM.SFO reads PlayStation save metadata without modifying payloads", () => {
+  const report = A.inspectParamSfo(makeSfo());
+  assert.equal(report.valid, true);
+  assert.equal(report.title, "Demo PSP Save");
+  assert.equal(report.titleId, "ULUS12345");
+  assert.equal(report.category, "MS");
+  assert.equal(report.entryCount, 3);
+});
+
+test("PARAM.SFO rejects invalid table offsets and signatures", () => {
+  const badMagic = makeSfo();
+  badMagic[1] = 0x41;
+  assert.throws(() => A.inspectParamSfo(badMagic), /Firma/);
+  const badOffset = makeSfo();
+  badOffset.writeUInt32LE(0xffffffff, 12);
+  assert.throws(() => A.inspectParamSfo(badOffset), /Indici/);
+});
