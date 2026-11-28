@@ -614,12 +614,7 @@
   }
   function ldBuildFile(payload, target, checksum, logical) {
     let data = bytesOf(payload).slice();
-    if (target === "PS4") {
-      const changed = ldSwap64Words(data);
-      if (!changed.found) throw new Error("Record LEGO Dimensions non riconosciuti: impossibile cambiare l'ordine dei campi PS4.");
-      data = changed.bytes;
-      if (logical === "MAIN") data = ldInsertPs4Gap(data);
-    }
+    if (target === "PS4" && logical === "MAIN") data = ldInsertPs4Gap(data);
     const be = target === "PS3";
     const length = data.length;
     const exact = 24 + length;
@@ -639,7 +634,7 @@
     const files = [];
     const seen = new Set();
     for (const item of fileEntries) {
-      const rawPath = String(item.path || item.webkitRelativePath || item.name || "").replace(/\\\\/g, "/");
+      const rawPath = String(item.path || item.webkitRelativePath || item.name || "").split(String.fromCharCode(92)).join("/");
       const name = rawPath.split("/").filter(Boolean).pop();
       if (!name || !item.bytes) continue;
       const key = name.toUpperCase();
@@ -664,7 +659,9 @@
     if (!title.includes("lego") || !title.includes("dimensions") || !LD_ALLOWED_IDS.has(titleId)) {
       throw new Error("Il PARAM.SFO non identifica LEGO Dimensions per una delle edizioni PS3/PS4 supportate.");
     }
-    const dataFiles = files.filter(f => /^(GAME01|V2GAME01|DLC(?:0[1-9]|[12][0-9]|3[01]))$/.test(f.key));
+    const dataFiles = files.filter(f =>
+      /^(GAME01|V2GAME01|DLC(?:0[1-9]|[12][0-9]|3[01]))$/.test(f.key) &&
+      !(source === "PS4" && f.key === "GAME01"));
     if (!dataFiles.some(f => f.key === mainFiles[0].key)) throw new Error("File principale assente dal set di conversione.");
     const output = [];
     const warnings = [
@@ -682,12 +679,7 @@
       let payload = file.bytes.slice(24, 24 + probe.length);
       const logical = file.key === "GAME01" || file.key === "V2GAME01" ? "MAIN" : "DLC";
       if (source === "PS4" && logical === "MAIN") payload = ldStripPs4Gap(payload);
-      if (source === "PS4") {
-        const changed = ldSwap64Words(payload);
-        if (!changed.found) throw new Error("Record non riconosciuti nel file " + file.name + "; nessun output scritto.");
-        payload = changed.bytes;
-        totalSwapped += changed.swapped;
-      } else if (source === "PS3") {
+      if (source === "PS4" || target === "PS4") {
         const changed = ldSwap64Words(payload);
         if (!changed.found) throw new Error("Record non riconosciuti nel file " + file.name + "; nessun output scritto.");
         payload = changed.bytes;
@@ -1234,6 +1226,7 @@
     inspectParamSfo,
     inspectPlayStationSaveFolder,
     packagePlayStationSaveFolder,
+    convertLegoDimensionsSaveFolder,
     buildPs2Psu,
     exportPs2Psu,
     makeZip,
