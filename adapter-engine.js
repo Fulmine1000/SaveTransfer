@@ -664,7 +664,7 @@
     const dataFiles = files.filter(f =>
       /^(GAME01|V2GAME01|DLC(?:0[1-9]|[12][0-9]|3[01]))$/.test(f.key) &&
       !(source === "PS4" && f.key === "GAME01"));
-    if (!dataFiles.some(f => f.key === mainFiles[0].key)) throw new Error("File principale assente dal set di conversione.");
+    if (!dataFiles.some(f => f.key === mainFile.key)) throw new Error("File principale assente dal set di conversione.");
     const output = [];
     const warnings = [
       "Adattatore specifico LEGO Dimensions, versione salvataggio 13.",
