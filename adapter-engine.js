@@ -195,9 +195,10 @@
 
 
   function buildMcrFromMcsFiles(inputs) {
-    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 15) {
-      throw new Error("Seleziona da 1 a 15 file MCS.");
+    if (!Array.isArray(inputs) || inputs.length < 1) {
+      throw new Error("Seleziona almeno un file MCS.");
     }
+    if (inputs.length > 15) throw new Error("La memory card PS1 può contenere al massimo 15 salvataggi.");
     const saves = inputs.map((input, index) => {
       const mcs = bytesOf(input);
       if (mcs.length < FRAME_SIZE + BLOCK_SIZE) throw new Error("MCS " + (index + 1) + " troppo piccolo.");
