@@ -39,6 +39,8 @@ function makePs2Card(withSpare = false) {
   dv.setUint32(0x34, 41, true);
   dv.setUint32(0x38, 8135, true);
   dv.setUint32(0x3c, 0, true);
+  raw[0x150] = 2;
+  for (let i = 0; i < 32; i++) dv.setUint32(0xd0 + i * 4, 0xffffffff, true);
   dv.setUint32(0x50, 8, true);
   for (let i = 1; i < 32; i++) dv.setUint32(0x50 + i * 4, 0xffffffff, true);
   const indirect = raw.subarray(8 * 1024, 9 * 1024);
@@ -48,8 +50,12 @@ function makePs2Card(withSpare = false) {
   fatView.setUint32(0, 0xffffffff, true); // root directory cluster offset 0
   fatView.setUint32(4, 0xffffffff, true); // save directory cluster offset 1
   fatView.setUint32(8, 0xffffffff, true); // file cluster offset 2
-  ps2Entry(raw, 41 * 1024, 0x8020, 1, 0, "BASLUS-12345");
-  ps2Entry(raw, 42 * 1024, 0x8010, 2, 5, "save.dat");
+  ps2Entry(raw, 41 * 1024, 0x8020, 0, 3, ".");
+  ps2Entry(raw, 41 * 1024 + 512, 0x8020, 0, 0, "..");
+  ps2Entry(raw, 41 * 1024 + 1024, 0x8020, 1, 3, "BASLUS-12345");
+  ps2Entry(raw, 42 * 1024, 0x8020, 1, 0, ".");
+  ps2Entry(raw, 42 * 1024 + 512, 0x8020, 1, 0, "..");
+  ps2Entry(raw, 42 * 1024 + 1024, 0x8010, 2, 5, "save.dat");
   raw.set(Buffer.from("HELLO"), 43 * 1024);
   if (!withSpare) return raw;
   const pages = raw.length / 512;
