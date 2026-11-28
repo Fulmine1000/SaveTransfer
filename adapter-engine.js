@@ -270,6 +270,147 @@
     };
   }
 
+
+  const PS2_MAGIC = "Sony PS2 Memory Card Format ";
+  function ps2DataImage(input) {
+    const src = bytesOf(input);
+    if (src.length % 512 === 0 && src.length % 528 !== 0) return { bytes: src, spare: false, pageCount: src.length / 512 };
+    if (src.length % 528 === 0) {
+      const pages = src.length / 528;
+      const out = new Uint8Array(pages * 512);
+      for (let p = 0; p < pages; p++) out.set(src.subarray(p * 528, p * 528 + 512), p * 512);
+      return { bytes: out, spare: true, pageCount: pages };
+    }
+    throw new Error("Dimensione memory card PS2 non valida: attesi dump dati da 512 byte/pagina o dump con spare area da 528 byte/pagina.");
+  }
+
+  function inspectPs2Card(input) {
+    const normalized = ps2DataImage(input);
+    const b = normalized.bytes;
+    const magic = ascii(b, 0, 28);
+    if (magic !== PS2_MAGIC) throw new Error("Superblock PS2 non riconosciuto.");
+    const pageSize = readU16(b, 0x28);
+    const pagesPerCluster = readU16(b, 0x2a);
+    const pagesPerBlock = readU16(b, 0x2c);
+    const clustersPerCard = readU32(b, 0x30);
+    const allocOffset = readU32(b, 0x34);
+    const allocEnd = readU32(b, 0x38);
+    const rootCluster = readU32(b, 0x3c);
+    if (pageSize !== 512 || pagesPerCluster < 1 || pageSize * pagesPerCluster !== 1024 ||
+        pagesPerBlock < 2 || clustersPerCard * 1024 > b.length ||
+        allocOffset >= allocEnd || allocEnd > clustersPerCard || rootCluster >= clustersPerCard) {
+      throw new Error("Geometria o intervallo allocabile del superblock PS2 non valido/non supportato.");
+    }
+    const clusterSize = pageSize * pagesPerCluster;
+    const clusterCount = Math.floor(b.length / clusterSize);
+    const readCluster = index => {
+      if (!Number.isInteger(index) || index < 0 || index >= clusterCount) throw new Error("Cluster PS2 fuori intervallo: " + index);
+      return b.subarray(index * clusterSize, (index + 1) * clusterSize);
+    };
+    const ifc = [];
+    for (let i = 0; i < 32; i++) {
+      const c = readU32(b, 0x50 + i * 4);
+      if (c === 0xffffffff) break;
+      if (c >= clusterCount) throw new Error("Tabella indiretta FAT PS2 fuori intervallo.");
+      ifc.push(c);
+    }
+    if (!ifc.length) throw new Error("Tabella indiretta FAT PS2 assente.");
+    function fatValue(cluster) {
+      if (cluster < allocOffset || cluster >= allocEnd) throw new Error("Cluster non allocabile nella catena FAT: " + cluster);
+      const index = cluster - allocOffset;
+      const indirectIndex = Math.floor(index / 256);
+      const indirectOffset = indirectIndex % 256;
+      const doubleIndex = Math.floor(indirectIndex / 256);
+      if (doubleIndex >= ifc.length) throw new Error("Indice FAT oltre la tabella indiretta disponibile.");
+      const fatCluster = readU32(readCluster(ifc[doubleIndex]), indirectOffset * 4);
+      if (fatCluster >= clusterCount) throw new Error("Cluster della FAT fuori intervallo.");
+      return readU32(readCluster(fatCluster), (index % 256) * 4);
+    }
+    function chainFor(first) {
+      if (first < allocOffset || first >= allocEnd) throw new Error("Primo cluster PS2 fuori intervallo.");
+      const chain = [], seen = new Set();
+      let current = first;
+      for (let n = 0; n < clustersPerCard; n++) {
+        if (seen.has(current)) throw new Error("Ciclo rilevato nella catena FAT PS2.");
+        seen.add(current); chain.push(current);
+        const value = fatValue(current);
+        if (value === 0xffffffff) return chain;
+        if ((value & 0x80000000) === 0) throw new Error("La catena FAT PS2 punta a un cluster libero.");
+        current = value & 0x7fffffff;
+        if (current < allocOffset || current >= allocEnd) throw new Error("Puntatore FAT PS2 fuori intervallo.");
+      }
+      throw new Error("Catena FAT PS2 troppo lunga.");
+    }
+    function readFile(first, length) {
+      const chain = chainFor(first);
+      const max = chain.length * clusterSize;
+      if (!Number.isInteger(length) || length < 0 || length > max) throw new Error("Dimensione file PS2 incompatibile con la catena FAT.");
+      const out = new Uint8Array(length);
+      let pos = 0;
+      for (const c of chain) {
+        const part = readCluster(c);
+        const take = Math.min(part.length, length - pos);
+        if (take <= 0) break;
+        out.set(part.subarray(0, take), pos); pos += take;
+      }
+      return { bytes: out, chain };
+    }
+    const entry = (buf, off) => ({
+      mode: readU16(buf, off),
+      length: readU32(buf, off + 4),
+      cluster: readU32(buf, off + 0x10),
+      name: ascii(buf, off + 0x40, off + 0x60)
+    });
+    function readDirectory(cluster) {
+      const chain = chainFor(cluster);
+      const bytes = new Uint8Array(chain.length * clusterSize);
+      chain.forEach((c, i) => bytes.set(readCluster(c), i * clusterSize));
+      const entries = [];
+      for (let off = 0; off + 512 <= bytes.length; off += 512) {
+        const e = entry(bytes, off);
+        if (!(e.mode & 0x8000)) continue;
+        if (!e.name || e.name === "." || e.name === "..") continue;
+        entries.push(e);
+      }
+      return entries;
+    }
+    const files = [], dirs = [], visited = new Set();
+    function walk(cluster, path, depth) {
+      if (depth > 32) throw new Error("Profondità directory PS2 eccessiva.");
+      if (visited.has(cluster)) throw new Error("Directory PS2 ciclica o condivisa.");
+      visited.add(cluster);
+      for (const e of readDirectory(cluster)) {
+        const name = safeName(e.name);
+        const isDir = (e.mode & 0x20) !== 0;
+        if (isDir) {
+          dirs.push(path ? path + "/" + name : name);
+          walk(e.cluster, path ? path + "/" + name : name, depth + 1);
+        } else if (e.mode & 0x10) {
+          const data = readFile(e.cluster, e.length);
+          files.push({ name: (path ? path + "/" : "") + name, bytes: data.bytes, size: e.length, firstCluster: e.cluster });
+        }
+      }
+    }
+    walk(rootCluster, "", 0);
+    return {
+      valid: true, format: normalized.spare ? "PS2 raw dump con spare/ECC area" : "PS2 data-area image",
+      pageSize, pagesPerCluster, pagesPerBlock, clustersPerCard, allocOffset, allocEnd,
+      files, directories: dirs, _readCluster: readCluster
+    };
+  }
+
+  function exportPs2Card(input) {
+    const report = inspectPs2Card(input);
+    if (!report.files.length) throw new Error("Nessun file trovato nella memory card PS2.");
+    const entries = report.files.map(f => ({ name: f.name, bytes: f.bytes }));
+    const info = new TextEncoder().encode(
+      "SaveTransfer - Esportazione memory card PlayStation 2\nFormato sorgente: " + report.format +
+      "\nFile estratti: " + report.files.length + "\n\nLe directory e i file del salvataggio sono conservati nel percorso ZIP.\n"
+    );
+    entries.push({ name: "SaveTransfer-INFO.txt", bytes: info });
+    return { blob: makeZip(entries), name: "PS2-salvataggi-estratti.zip", report };
+  }
+
   const readBE16 = (b, o) => (b[o] << 8) | b[o + 1];
   const writeBE16 = (b, o, v) => { b[o] = (v >>> 8) & 255; b[o + 1] = v & 255; };
   const signed16 = n => n & 0x8000 ? n - 0x10000 : n;
@@ -414,6 +555,8 @@
     prepareDolphinGci,
     inspectDolphinRaw,
     prepareDolphinRaw,
+    inspectPs2Card,
+    exportPs2Card,
     makeZip,
     downloadBlob
   };
@@ -443,6 +586,14 @@
         });
         buttons.appendChild(button);
       };
+      addButton("PS2: estrai salvataggi da memory card RAW", async () => {
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
+        if (!f) throw new Error("Seleziona prima un file.");
+        if (!/\.(ps2|bin|raw)$/i.test(f.name)) throw new Error("Seleziona una memory card PS2 .ps2, .bin o .raw.");
+        const result = exportPs2Card(await f.arrayBuffer());
+        downloadBlob(result.blob, result.name);
+        status.textContent = result.report.files.length + " file estratti da una memory card PS2 (" + result.report.format + ").";
+      });
       addButton("PS1: estrai i salvataggi da MCR/MCD/MEM/PSX/GME", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
