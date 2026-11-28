@@ -327,7 +327,7 @@ test("PS3/PS4 folder backup preserves source files and rejects unsafe paths", as
   assert.deepEqual([...zip.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
   assert.match(result.name, /PlayStation-3-SaveTransfer-Backup\\.zip/);
   assert.throws(() => A.packagePlayStationSaveFolder([
-    { path: "PS3/SAVEDATA/ABC/sce_sys/param.sfo", bytes: sfo },
+    { path: "PS4/SAVEDATA/ABC/sce_sys/param.sfo", bytes: sfo },
     { path: "../outside.bin", bytes: new Uint8Array([1]) }
   ]), /Percorso file non sicuro/);
 });
