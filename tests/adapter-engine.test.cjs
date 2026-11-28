@@ -81,8 +81,8 @@ test("PS2 memory card converts a save folder to PSU", () => {
   assert.equal(psu[1], 0x80);
   assert.equal(psu[512 + 0x40], 0x2e);
   assert.equal(psu[1024 + 0x40], 0x2e);
-  assert.equal(psu[2048 + 0x40], 0x73);
-  assert.equal(Buffer.from(psu.slice(2560)).every(x => x === 0), true);
+  assert.equal(psu[1536 + 0x40], 0x73);
+  assert.equal(Buffer.from(psu.slice(2053)).every(x => x === 0), true);
 });
 
 test("PS2 memory card extracts from 528-byte page dump with spare area", () => {
