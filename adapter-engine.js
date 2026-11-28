@@ -529,6 +529,180 @@
     };
   }
 
+
+  function parsePs2Psu(input, filename) {
+    const b = bytesOf(input);
+    if (b.length < 1536 || b.length % 512 !== 0) throw new Error("File PSU troppo piccolo o non allineato a 512 byte.");
+    const readEntry = off => ({
+      raw: b.slice(off, off + 512),
+      mode: readU16(b, off),
+      length: readU32(b, off + 4),
+      cluster: readU32(b, off + 0x10),
+      name: ascii(b, off + 0x40, off + 0x60)
+    });
+    const directoryEntry = readEntry(0);
+    const dotEntry = readEntry(512);
+    const dotDotEntry = readEntry(1024);
+    if (!(directoryEntry.mode & 0x8000) || !(directoryEntry.mode & 0x20) ||
+        dotEntry.name !== "." || dotDotEntry.name !== "..") {
+      throw new Error("Header PSU non valido: directory, . e .. non riconosciuti.");
+    }
+    const entryCount = directoryEntry.length;
+    if (!Number.isInteger(entryCount) || entryCount < 2 || entryCount > 4096) {
+      throw new Error("Numero di voci directory PSU non valido.");
+    }
+    const files = [];
+    let offset = 1536;
+    for (let index = 2; index < entryCount; index++) {
+      if (offset + 512 > b.length) throw new Error("Directory PSU troncata prima della voce " + (index + 1) + ".");
+      const entry = readEntry(offset);
+      offset += 512;
+      if (!(entry.mode & 0x8000) || !(entry.mode & 0x10) || (entry.mode & 0x20) || !entry.name) {
+        throw new Error("Voce file PSU non valida o non supportata: " + (index + 1) + ".");
+      }
+      const padded = Math.ceil(entry.length / 1024) * 1024;
+      if (offset + padded > b.length) throw new Error("Dati file PSU troncati: " + entry.name + ".");
+      files.push({ entry: entry.raw, name: entry.name, bytes: b.slice(offset, offset + entry.length) });
+      offset += padded;
+    }
+    if (offset !== b.length) {
+      const trailing = b.subarray(offset);
+      if (trailing.some(value => value !== 0)) throw new Error("Dati residui non riconosciuti alla fine del file PSU.");
+    }
+    return {
+      valid: true,
+      format: "PS2 PSU EMS/uLaunchELF",
+      name: directoryEntry.name || safeName(filename || "SAVE"),
+      directoryEntry: directoryEntry.raw,
+      dotEntry: dotEntry.raw,
+      dotDotEntry: dotDotEntry.raw,
+      files
+    };
+  }
+
+  function buildPs2CardFromPsuFiles(inputs) {
+    if (!Array.isArray(inputs) || !inputs.length) throw new Error("Seleziona almeno un file PSU.");
+    if (inputs.length > 200) throw new Error("Numero di salvataggi PSU eccessivo per questa operazione.");
+    const saves = inputs.map((input, index) => {
+      const bytes = input && input.bytes ? input.bytes : input;
+      const parsed = parsePs2Psu(bytes, input && input.name);
+      parsed.sourceName = input && input.name ? input.name : "salvataggio-" + (index + 1) + ".psu";
+      return parsed;
+    });
+    const names = new Set();
+    for (const save of saves) {
+      const key = save.name.toLowerCase();
+      if (names.has(key)) throw new Error("Due file PSU hanno lo stesso nome directory: " + save.name);
+      names.add(key);
+    }
+
+    const card = new Uint8Array(8 * 1024 * 1024);
+    const pageSize = 512, pagesPerCluster = 2, clusterSize = 1024;
+    const clustersPerCard = 8192, allocOffset = 41, allocEnd = 8135;
+    const fat = new Map();
+    let nextCluster = 0;
+    const allocate = count => {
+      if (!Number.isInteger(count) || count < 1 || nextCluster + count > allocEnd) {
+        throw new Error("I salvataggi PSU superano la capacità della memory card PS2 da 8 MB.");
+      }
+      const chain = Array.from({ length: count }, () => nextCluster++);
+      for (let i = 0; i < chain.length; i++) fat.set(chain[i], i === chain.length - 1 ? 0xffffffff : (0x80000000 | chain[i + 1]));
+      return chain;
+    };
+    const writeCluster = (relative, bytes) => {
+      const start = (allocOffset + relative) * clusterSize;
+      card.set(bytes.subarray(0, clusterSize), start);
+    };
+    const rootEntryCount = saves.length + 1;
+    const rootChain = allocate(Math.ceil(rootEntryCount / 2));
+    const rootBytes = new Uint8Array(rootChain.length * clusterSize);
+    const rootDot = new Uint8Array(512);
+    writeU16(rootDot, 0, 0x8020);
+    writeU32(rootDot, 4, rootEntryCount);
+    writeU32(rootDot, 0x10, rootChain[0]);
+    rootDot.set(new TextEncoder().encode("."), 0x40);
+    rootBytes.set(rootDot, 0);
+
+    const writtenSaves = [];
+    for (let saveIndex = 0; saveIndex < saves.length; saveIndex++) {
+      const save = saves[saveIndex];
+      const entryCount = 2 + save.files.length;
+      const directoryChain = allocate(Math.ceil(entryCount / 2));
+      const directoryBytes = new Uint8Array(directoryChain.length * clusterSize);
+      const dirEntry = save.directoryEntry.slice();
+      writeU32(dirEntry, 4, entryCount);
+      writeU32(dirEntry, 0x10, directoryChain[0]);
+      const dot = save.dotEntry.slice();
+      writeU32(dot, 0x10, directoryChain[0]);
+      const dotDot = save.dotDotEntry.slice();
+      writeU32(dotDot, 0x10, rootChain[0]);
+      directoryBytes.set(dot, 0);
+      directoryBytes.set(dotDot, 512);
+      const writtenFiles = [];
+      for (let fileIndex = 0; fileIndex < save.files.length; fileIndex++) {
+        const file = save.files[fileIndex];
+        const clusterCount = Math.max(1, Math.ceil(file.bytes.length / clusterSize));
+        const chain = allocate(clusterCount);
+        const entry = file.entry.slice();
+        writeU32(entry, 4, file.bytes.length);
+        writeU32(entry, 0x10, chain[0]);
+        directoryBytes.set(entry, (fileIndex + 2) * 512);
+        const padded = new Uint8Array(clusterCount * clusterSize);
+        padded.set(file.bytes);
+        chain.forEach((cluster, i) => writeCluster(cluster, padded.subarray(i * clusterSize, (i + 1) * clusterSize)));
+        writtenFiles.push({ name: file.name, bytes: file.bytes, clusters: chain.length });
+      }
+      directoryChain.forEach((cluster, i) => writeCluster(cluster, directoryBytes.subarray(i * clusterSize, (i + 1) * clusterSize)));
+      rootBytes.set(dirEntry, (saveIndex + 1) * 512);
+      writtenSaves.push({ name: save.name, files: writtenFiles, clusters: directoryChain.length });
+    }
+    rootChain.forEach((cluster, i) => writeCluster(cluster, rootBytes.subarray(i * clusterSize, (i + 1) * clusterSize)));
+
+    card.set(new TextEncoder().encode(PS2_MAGIC), 0);
+    writeU16(card, 0x28, pageSize);
+    writeU16(card, 0x2a, pagesPerCluster);
+    writeU16(card, 0x2c, 16);
+    writeU32(card, 0x30, clustersPerCard);
+    writeU32(card, 0x34, allocOffset);
+    writeU32(card, 0x38, allocEnd);
+    writeU32(card, 0x3c, rootChain[0]);
+    card.fill(0xff, 0xd0, 0xd0 + 32 * 4);
+    card[0x150] = 2;
+
+    const indirect = card.subarray(8 * clusterSize, 9 * clusterSize);
+    indirect.fill(0xff);
+    for (let page = 0; page < 32; page++) writeU32(indirect, page * 4, 9 + page);
+    for (let page = 0; page < 32; page++) {
+      const fatPage = card.subarray((9 + page) * clusterSize, (10 + page) * clusterSize);
+      fatPage.fill(0);
+      for (let i = 0; i < 256; i++) {
+        const cluster = page * 256 + i;
+        if (fat.has(cluster)) writeU32(fatPage, i * 4, fat.get(cluster));
+      }
+    }
+    writeU32(card, 0x50, 8);
+    for (let i = 1; i < 32; i++) writeU32(card, 0x50 + i * 4, 0xffffffff);
+
+    const verified = inspectPs2Card(card);
+    if (!verified.valid || verified.psuSaves.length !== saves.length) {
+      throw new Error("Verifica interna della memory card PS2 ricostruita non riuscita.");
+    }
+    for (let i = 0; i < saves.length; i++) {
+      const expected = saves[i].files;
+      const actual = verified.psuSaves[i].files;
+      if (expected.length !== actual.length || expected.some((file, j) =>
+        file.name !== actual[j].name || file.bytes.length !== actual[j].bytes.length ||
+        file.bytes.some((value, k) => value !== actual[j].bytes[k]))) {
+        throw new Error("Verifica round-trip fallita per il salvataggio PSU: " + saves[i].name);
+      }
+    }
+    return {
+      bytes: card,
+      name: "SaveTransfer-PS2-MemoryCard.ps2",
+      report: { valid: true, saves: writtenSaves, usedClusters: nextCluster, freeClusters: allocEnd - nextCluster }
+    };
+  }
+
   function buildPs2Psu(save) {
     const parts = [save.directoryEntry, save.dotEntry, save.dotDotEntry];
     for (const file of save.files) {
@@ -824,6 +998,8 @@
     prepareDolphinRaw,
     inspectPs2Card,
     exportPs2Card,
+    parsePs2Psu,
+    buildPs2CardFromPsuFiles,
     inspectParamSfo,
     inspectPlayStationSaveFolder,
     packagePlayStationSaveFolder,
