@@ -1753,6 +1753,21 @@
         downloadBlob(result.blob, result.name);
         status.textContent = "File GTA V " + result.report.platform + " ricifrato. Checksum CHKS ricostruito. La firma/account della console resta separata.";
       });
+      addButton("GTA V: confronta struttura PS3 ↔ PS4", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (selected.length !== 2) throw new Error("Seleziona due file decifrabili: uno PS3 RAGE.SAV e uno PS4 SGTA50000.");
+        const [first, second] = await Promise.all(selected.map(file => file.arrayBuffer()));
+        const report = analyzeGta5Mapping(first, second);
+        status.textContent = "Confronto " + report.sourcePlatform + " → " + report.targetPlatform +
+          ": PMAP " + report.pmap.sameSize + " blocchi con dimensione uguale, " +
+          report.pmap.differentSize + " con dimensione diversa, " + report.pmap.byteIdentical +
+          " identici byte per byte; PSCH hash comuni " + report.schema.commonHashes +
+          ", offset uguali " + report.schema.sameOffsets + ". " + report.warning;
+        if (report) {
+          const output = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+          downloadBlob(output, "GTA5-PS3-PS4-structure-analysis.json");
+        }
+      });
       addButton("GTA V: converti PS3 ↔ PS4 (revisioni con schema compatibile)", async () => {
         const selected = fileInput.files ? Array.from(fileInput.files) : [];
         if (selected.length !== 2) throw new Error("Seleziona due file: il salvataggio sorgente e un salvataggio modello già creato dal gioco sulla piattaforma di destinazione.");
