@@ -588,6 +588,72 @@
     return { blob: makeZip(files), name: "GameCube-RAW-esportazione-GCI.zip", report, exported: exportedCount, skipped };
   }
 
+
+  // PARAM.SFO è un indice di metadati, non contiene necessariamente il payload del salvataggio.
+  function inspectParamSfo(input) {
+    const b = bytesOf(input);
+    if (b.length < 20) throw new Error("PARAM.SFO troppo piccolo.");
+    if (b[0] !== 0x00 || b[1] !== 0x50 || b[2] !== 0x53 || b[3] !== 0x46) {
+      throw new Error('Firma PARAM.SFO non valida: atteso "\\0PSF".');
+    }
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const keyTableStart = view.getUint32(8, true);
+    const dataTableStart = view.getUint32(12, true);
+    const entryCount = view.getUint32(16, true);
+    const indexStart = 20;
+    const indexEnd = indexStart + entryCount * 16;
+    if (entryCount > 4096 || indexEnd > b.length ||
+        keyTableStart < indexEnd || dataTableStart < keyTableStart ||
+        keyTableStart > b.length || dataTableStart > b.length) {
+      throw new Error("Indici o tabelle PARAM.SFO fuori intervallo.");
+    }
+    const readCString = (start, end) => {
+      let stop = start;
+      while (stop < end && b[stop] !== 0) stop++;
+      return new TextDecoder("utf-8", { fatal: true }).decode(b.subarray(start, stop));
+    };
+    const values = {};
+    const entries = [];
+    for (let i = 0; i < entryCount; i++) {
+      const off = indexStart + i * 16;
+      const keyOffset = view.getUint16(off, true);
+      const format = view.getUint16(off + 2, true);
+      const dataLength = view.getUint32(off + 4, true);
+      const dataMaxLength = view.getUint32(off + 8, true);
+      const dataOffset = view.getUint32(off + 12, true);
+      const keyStart = keyTableStart + keyOffset;
+      const dataStart = dataTableStart + dataOffset;
+      if (keyStart >= dataTableStart || dataStart < dataTableStart ||
+          dataLength > dataMaxLength || dataStart + dataMaxLength > b.length) {
+        throw new Error("Entry PARAM.SFO " + i + " con offset o lunghezza non validi.");
+      }
+      const key = readCString(keyStart, dataTableStart);
+      if (!key || Object.prototype.hasOwnProperty.call(values, key)) {
+        throw new Error("Chiave PARAM.SFO vuota o duplicata.");
+      }
+      const raw = b.slice(dataStart, dataStart + dataLength);
+      let value;
+      if (format === 0x0204 || format === 0x0004) {
+        value = format === 0x0204 ? readCString(dataStart, dataStart + dataLength) : raw;
+      } else if (format === 0x0404) {
+        if (dataLength !== 4 || dataMaxLength < 4) throw new Error("Campo intero PARAM.SFO con dimensione non valida: " + key);
+        value = view.getInt32(dataStart, true);
+      } else {
+        value = raw;
+      }
+      values[key] = value;
+      entries.push({ key, format, length: dataLength, maxLength: dataMaxLength, value });
+    }
+    const titleId = values.TITLE_ID || values.SAVEDATA_DIRECTORY || null;
+    return {
+      valid: true, format: "Sony PARAM.SFO", entryCount,
+      title: typeof values.TITLE === "string" ? values.TITLE : null,
+      titleId: typeof titleId === "string" ? titleId : null,
+      category: typeof values.CATEGORY === "string" ? values.CATEGORY : null,
+      values, entries
+    };
+  }
+
   function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -608,6 +674,7 @@
     prepareDolphinRaw,
     inspectPs2Card,
     exportPs2Card,
+    inspectParamSfo,
     buildPs2Psu,
     exportPs2Psu,
     makeZip,
