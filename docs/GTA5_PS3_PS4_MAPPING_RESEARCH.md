@@ -90,3 +90,15 @@ Questi marcatori sono utili come ancore di ricerca e test di coerenza, ma non co
 6. Gestire separatamente la cartella/contenitore PS4 e i relativi metadati di sistema: la conversione del payload `memory.dat` non equivale a firmare o installare un salvataggio PS4.
 
 Finché questi passaggi non sono verificati, `convertGta5Save` deve continuare a rifiutare l'output cross-generation. Non è stato implementato né dichiarato il trasferimento di GTA Online.
+
+
+## Nuovo strumento diagnostico SaveTransfer
+
+È stato aggiunto `analyzeGta5Mapping(source, target)` e il pulsante **GTA V: confronta struttura PS3 ↔ PS4**. Selezionando due file interni decifrabili, uno per piattaforma, genera un report JSON che:
+- abbina i blocchi PMAP tramite hash;
+- distingue blocchi presenti solo da una parte, dimensioni uguali/differenti e blocchi identici byte per byte;
+- misura prefisso e suffisso comuni per i blocchi corrispondenti;
+- confronta gli hash PSCH comuni e segnala se gli offset coincidono;
+- dichiara esplicitamente `conversionReady: false`: non trasferisce progressi e non genera un salvataggio convertito.
+
+Il report serve a confrontare ulteriori campioni reali e a costruire una mappatura verificabile. Non sostituisce la decodifica semantica dei campi e non rende ancora disponibile la conversione GTA V PS3 → PS4.
