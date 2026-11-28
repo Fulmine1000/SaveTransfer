@@ -260,3 +260,23 @@ test("PARAM.SFO rejects invalid table offsets and signatures", () => {
   badOffset.writeUInt32LE(0xffffffff, 12);
   assert.throws(() => A.inspectParamSfo(badOffset), /Indici/);
 });
+
+
+test("combines multiple MCS saves into one PS1 memory card and extracts them intact", () => {
+  const first = makeMcs(1);
+  const second = makeMcs(2);
+  second[10] = 0x42; // distinct internal filename, checksum must be regenerated
+  checksum(second.subarray(0, 128));
+  const result = A.buildMcrFromMcsFiles([first, second]);
+  assert.equal(result.report.valid, true);
+  assert.equal(result.report.saves.length, 2);
+  assert.deepEqual(result.saves.map(x => x.blocks), [1, 2]);
+  const extracted = A.extractMcsFiles(result.bytes);
+  assert.equal(extracted.outputs.length, 2);
+  assert.deepEqual(Buffer.from(extracted.outputs[0].bytes.slice(128)), Buffer.from(first.slice(128)));
+  assert.deepEqual(Buffer.from(extracted.outputs[1].bytes.slice(128)), Buffer.from(second.slice(128)));
+});
+
+test("rejects a multi-MCS set that exceeds PS1 memory card capacity", () => {
+  assert.throws(() => A.buildMcrFromMcsFiles(Array.from({ length: 16 }, () => makeMcs(1))), /al massimo 15/);
+});
