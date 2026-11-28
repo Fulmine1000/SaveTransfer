@@ -488,7 +488,7 @@ function writeBe32(bytes, offset, value) {
   bytes[offset + 2] = value >>> 8; bytes[offset + 3] = value;
 }
 function makeGta5Payload(schemaByte = 0x5a) {
-  const b = new Uint8Array(88);
+  const b = new Uint8Array(96);
   b.set(Buffer.from("PSIN", "ascii"), 0);
   writeBe32(b, 4, 0x00010000);
   b.set(Buffer.from("PSCH", "ascii"), 16);
