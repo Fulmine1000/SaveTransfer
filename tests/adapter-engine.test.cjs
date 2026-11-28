@@ -366,3 +366,116 @@ test("PS2 PSU importer rejects truncated payloads and duplicate save folders", (
     { name: "two.psu", bytes: source }
   ]), /stesso nome directory/);
 });
+
+function makeLegoSfo(titleId) {
+  const keys = Buffer.from("TITLE\0TITLE_ID\0CATEGORY\0", "ascii");
+  const fields = [
+    { key: 0, fmt: 0x0204, data: Buffer.from("LEGO Dimensions\0", "utf8") },
+    { key: 6, fmt: 0x0204, data: Buffer.from(titleId + "\0", "ascii") },
+    { key: 15, fmt: 0x0204, data: Buffer.from("SD\0", "ascii") }
+  ];
+  const indexStart = 20, keyStart = indexStart + fields.length * 16;
+  const dataStart = keyStart + keys.length;
+  const total = dataStart + fields.reduce((n, item) => n + item.data.length, 0);
+  const out = Buffer.alloc(total);
+  out.write("\0PSF", 0, "binary");
+  out.writeUInt32LE(0x00000101, 4);
+  out.writeUInt32LE(keyStart, 8);
+  out.writeUInt32LE(dataStart, 12);
+  out.writeUInt32LE(fields.length, 16);
+  let dataOffset = 0;
+  fields.forEach((item, index) => {
+    const off = indexStart + index * 16;
+    out.writeUInt16LE(item.key, off);
+    out.writeUInt16LE(item.fmt, off + 2);
+    out.writeUInt32LE(item.data.length, off + 4);
+    out.writeUInt32LE(item.data.length, off + 8);
+    out.writeUInt32LE(dataOffset, off + 12);
+    item.data.copy(out, dataStart + dataOffset);
+    dataOffset += item.data.length;
+  });
+  keys.copy(out, keyStart);
+  return out;
+}
+
+function makeLegoDimensionsPayload() {
+  const payload = new Uint8Array(308045);
+  const view = new DataView(payload.buffer);
+  const chunk = 1080;
+  payload.set([0x53, 0x7e, 0xee, 0x4d], chunk);
+  view.setUint32(chunk + 4, 1, true);
+  view.setUint32(chunk + 8, 0, true);
+  view.setUint32(chunk + 12, 0, true);
+  const rec = chunk + 20;
+  view.setUint32(rec, 0x11223344, true);
+  view.setUint32(rec + 4, 24, true);
+  const entry = rec + 8;
+  view.setUint32(entry, 0x12345678, true);
+  view.setUint32(entry + 4, 1, true);
+  view.setUint32(entry + 8, 0x55667788, true);
+  view.setUint32(entry + 12, 0, true);
+  view.setUint32(entry + 16, 0x99aabbcc, true);
+  view.setUint32(entry + 20, 0, true);
+  view.setUint32(rec + 32, 0x11223344, true);
+  return payload;
+}
+
+function makeLegoDimensionsPs3File(payload) {
+  const b = new Uint8Array(Math.ceil((24 + payload.length) / 1024) * 1024);
+  const v = new DataView(b.buffer);
+  v.setUint32(0, 13, false);
+  v.setUint32(4, (0x502c3f10 + 13) >>> 0, false);
+  v.setUint32(8, 0, false);
+  v.setUint32(12, 0x502c3f10, false);
+  v.setUint32(16, 0x1234abcd, false);
+  v.setUint32(20, payload.length, false);
+  b.set(payload, 24);
+  return b;
+}
+
+test("LEGO Dimensions converts PS3 to PS4 and back with a payload round-trip", async () => {
+  const sourcePayload = makeLegoDimensionsPayload();
+  const ps3 = A.convertLegoDimensionsSaveFolder([
+    { path: "PS3/SAVEDATA/BLES02105000/PARAM.SFO", bytes: makeLegoSfo("BLES02105") },
+    { path: "PS3/SAVEDATA/BLES02105000/GAME01", bytes: makeLegoDimensionsPs3File(sourcePayload) }
+  ]);
+  assert.equal(ps3.report.source, "PS3");
+  assert.equal(ps3.report.target, "PS4");
+  assert.equal(ps3.report.game, "LEGO Dimensions");
+  assert.equal(ps3.report.payloadConverted, true);
+  assert.equal(ps3.report.swappedFields, 2);
+  const ps4Main = ps3.files.find(x => x.name === "V2GAME01");
+  const ps4Legacy = ps3.files.find(x => x.name === "GAME01");
+  assert.ok(ps4Main);
+  assert.ok(ps4Legacy);
+  assert.equal(new DataView(ps4Main.bytes.buffer).getUint32(0, true), 13);
+  assert.equal(new DataView(ps4Main.bytes.buffer).getUint32(20, true), sourcePayload.length + 8);
+  assert.equal(new DataView(ps4Legacy.bytes.buffer).getUint32(20, true), 100417 + 8);
+
+  const ps4Back = A.convertLegoDimensionsSaveFolder([
+    { path: "PS4/SAVEDATA/CUSA01176/sce_sys/param.sfo", bytes: makeLegoSfo("CUSA01176") },
+    ...ps3.files.map(x => ({ path: "PS4/SAVEDATA/CUSA01176/" + x.name, bytes: x.bytes }))
+  ]);
+  assert.equal(ps4Back.report.source, "PS4");
+  assert.equal(ps4Back.report.target, "PS3");
+  const ps3Main = ps4Back.files.find(x => x.name === "GAME01");
+  assert.ok(ps3Main);
+  assert.deepEqual(
+    [...ps3Main.bytes.subarray(24, 24 + sourcePayload.length)],
+    [...sourcePayload]
+  );
+  const zip = new Uint8Array(await ps3.blob.arrayBuffer());
+  assert.deepEqual([...zip.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+});
+
+test("LEGO Dimensions converter refuses unrelated game IDs and malformed payloads", () => {
+  const payload = makeLegoDimensionsPayload();
+  assert.throws(() => A.convertLegoDimensionsSaveFolder([
+    { path: "PS3/SAVEDATA/OTHER/PARAM.SFO", bytes: makeLegoSfo("BLES99999") },
+    { path: "PS3/SAVEDATA/OTHER/GAME01", bytes: makeLegoDimensionsPs3File(payload) }
+  ]), /non identifica LEGO Dimensions/);
+  assert.throws(() => A.convertLegoDimensionsSaveFolder([
+    { path: "PS3/SAVEDATA/BLES02105000/PARAM.SFO", bytes: makeLegoSfo("BLES02105") },
+    { path: "PS3/SAVEDATA/BLES02105000/GAME01", bytes: new Uint8Array([1, 2, 3]) }
+  ]), /Header del salvataggio/);
+});
