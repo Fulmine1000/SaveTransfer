@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="SaveTransfer: analizza e prepara i salvataggi dei videogiochi per il trasferimento tra piattaforme.">
+  <title>SaveTransfer — Game Save Lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">ST</span><span>Save<span>Transfer</span></span></a>
+    <nav><a href="#strumento">Strumento</a><a href="#compatibilita">Compatibilità</a><a href="#sicurezza">Sicurezza</a></nav>
+    <span class="status"><i></i> Laboratorio beta</span>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="eyebrow">IL TUO LABORATORIO DI GAME SAVE</div>
+      <h1>I tuoi progressi.<br><em>Ogni piattaforma.</em></h1>
+      <p>Analizza i file di salvataggio, controlla i dettagli e scopri se esiste un percorso di trasferimento verificato tra le tue piattaforme.</p>
+      <a class="primary-link" href="#strumento">Inizia ad analizzare <b>↓</b></a>
+      <div class="hero-note">Nessuna conversione finta. Solo operazioni dichiarate e verificabili.</div>
+    </section>
+    <section id="strumento" class="workspace">
+      <div class="section-head"><div><div class="eyebrow">01 / ANALISI FILE</div><h2>Prepara il tuo salvataggio</h2></div><span class="step">ANALISI LOCALE</span></div>
+      <div class="selectors">
+        <label>PIATTAFORMA DI ORIGINE<select id="source"><option>PlayStation 3</option><option>PlayStation 4</option><option>PlayStation 5</option><option>PlayStation 2</option><option>PSP</option><option>PS Vita</option><option>Xbox 360</option><option>Xbox One</option><option>Xbox Series X|S</option><option>Nintendo Switch</option><option>Wii</option><option>PC</option><option>Steam Deck</option><option>Altro / Non so</option></select></label>
+        <div class="swap">→</div>
+        <label>PIATTAFORMA DI DESTINAZIONE<select id="target"><option>PlayStation 4</option><option>PlayStation 5</option><option>PlayStation 3</option><option>PlayStation 2</option><option>PSP</option><option>PS Vita</option><option>Xbox 360</option><option>Xbox One</option><option>Xbox Series X|S</option><option>Nintendo Switch</option><option>Wii</option><option>PC</option><option>Steam Deck</option><option>Altro / Non so</option></select></label>
+      </div>
+      <label class="game-label">NOME DEL GIOCO <input id="game" type="text" placeholder="Es. Grand Theft Auto V"></label>
+      <label class="dropzone" id="dropzone" for="savefile">
+        <input id="savefile" type="file">
+        <span class="upload-icon">↑</span><strong>Trascina qui il file di salvataggio</strong><span>oppure selezionalo dal dispositivo</span><small>Il file viene letto localmente nel browser e non viene caricato su un server.</small>
+      </label>
+      <div id="fileinfo" class="fileinfo hidden"></div>
+      <button id="analyze" class="action" disabled>Analizza compatibilità <span>→</span></button>
+      <div id="result" class="result hidden" aria-live="polite"></div>
+    </section>
+    <section id="compatibilita" class="info-section">
+      <div class="eyebrow">02 / COMPATIBILITÀ</div><h2>Non tutti i salvataggi<br>parlano la stessa lingua.</h2>
+      <p>La compatibilità dipende dal gioco, dalla versione, dalla regione, dal formato e talvolta dall'account. Una conversione affidabile richiede un adattatore specifico e testato per quella combinazione.</p>
+      <div class="legend"><span><i class="green"></i> Supportato: test verificati</span><span><i class="yellow"></i> Parziale: limiti noti</span><span><i class="gray"></i> Non verificato: nessuna conversione disponibile</span></div>
+    </section>
+    <section id="sicurezza" class="security">
+      <div class="shield">⌑</div><div><h3>I tuoi file restano tuoi.</h3><p>Questa versione esegue l'analisi nel browser. Non conserva né invia i salvataggi. Conserva sempre una copia originale prima di usare strumenti di terze parti.</p></div>
+    </section>
+  </main>
+  <footer><a class="brand" href="#"><span class="brand-mark">ST</span><span>Save<span>Transfer</span></span></a><span>Progetto indipendente · Versione beta</span><span>© 2026 SaveTransfer</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
