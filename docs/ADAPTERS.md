@@ -76,3 +76,9 @@ Il riferimento di sviluppo PS3 è l'edizione europea BLES01807 versione 1.27. Le
 - **Alien: Isolation** — nessun adattatore SaveTransfer pronto.
 
 Questi titoli sono stati selezionati perché esistono riferimenti pubblici a strumenti di analisi/decrittazione o checksum per le due generazioni; non significa che la conversione del contenuto di gioco sia già disponibile.
+
+
+**Riferimenti tecnici consultati (non è stato copiato codice GPL):**
+- GTA V PS3/PS4 save decrypter e campioni di formato: https://github.com/bucanero/save-decrypters/tree/master/gta5-decrypter
+- Documentazione dei livelli di export e delle protezioni PS3/PS4: https://github.com/bucanero/apollo-patcher/blob/main/docs/user-guide.md
+- Database di patch e checksum GTA V PS3: https://bucanero.github.io/apollo-patches/PS3/BLUS31156.html
