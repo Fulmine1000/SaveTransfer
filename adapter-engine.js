@@ -726,6 +726,49 @@
     };
   }
 
+  // Ispeziona una cartella PS3/PS4 senza alterare i file né tentare di rimuovere protezioni.
+  function inspectPlayStationSaveFolder(fileEntries) {
+    if (!Array.isArray(fileEntries) || !fileEntries.length) {
+      throw new Error("Seleziona una cartella di salvataggio PS3 o PS4.");
+    }
+    const normalized = fileEntries.map((file, index) => {
+      const path = String(file.path || file.webkitRelativePath || file.name || "").replace(/\\\\/g, "/").replace(/^\\/+|\\/+$/g, "");
+      if (!path) throw new Error("Percorso mancante per il file " + (index + 1) + ".");
+      return { path, lower: path.toLowerCase(), bytes: file.bytes ? bytesOf(file.bytes) : null, size: file.size || (file.bytes ? bytesOf(file.bytes).length : 0) };
+    });
+    const sfoFiles = normalized.filter(file => /(?:^|\\/)param\\.sfo$/i.test(file.path));
+    if (sfoFiles.length !== 1) throw new Error("La cartella deve contenere esattamente un PARAM.SFO riconoscibile.");
+    const sfoFile = sfoFiles[0];
+    if (!sfoFile.bytes) throw new Error("Il contenuto di PARAM.SFO non è stato fornito.");
+    const segments = sfoFile.lower.split("/");
+    const hasPs4SystemFolder = segments.includes("sce_sys");
+    const hasPs3Path = segments.includes("ps3") || segments.includes("savedata");
+    const hasPs4Path = segments.includes("ps4");
+    let platform = null;
+    if (hasPs4SystemFolder || hasPs4Path) platform = "PlayStation 4";
+    else if (hasPs3Path || /(^|\\/)param\\.sfo$/i.test(sfoFile.path)) platform = "PlayStation 3";
+    if (!platform) throw new Error("Piattaforma non determinabile dal percorso. Seleziona la cartella PS3/SAVEDATA o PS4/SAVEDATA completa.");
+    if (platform === "PlayStation 3" && hasPs4SystemFolder) throw new Error("Percorso PS3/PS4 ambiguo.");
+    const metadata = inspectParamSfo(sfoFile.bytes);
+    const files = normalized.map(file => file.path);
+    const securityFiles = files.filter(path => /(?:^|\\/)(?:param\\.pfd|keystone|sealedkey|sce_sys\\/.*)$/i.test(path));
+    return {
+      valid: true,
+      platform,
+      format: platform === "PlayStation 3" ? "Cartella PS3 SAVEDATA" : "Cartella PS4 SAVEDATA",
+      title: metadata.title,
+      titleId: metadata.titleId,
+      category: metadata.category,
+      entryCount: metadata.entryCount,
+      fileCount: normalized.length,
+      totalBytes: normalized.reduce((sum, file) => sum + file.size, 0),
+      files,
+      securityFiles,
+      payloadConverted: false,
+      warning: platform + ": analizzati percorso e PARAM.SFO. I dati del salvataggio non sono stati decifrati, modificati o convertiti; file PFD/keystone e vincoli di console/account possono impedire il trasferimento."
+    };
+  }
+
   function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -795,6 +838,31 @@
         const result = exportPs2Card(await f.arrayBuffer());
         downloadBlob(result.blob, result.name);
         status.textContent = result.report.files.length + " file estratti da una memory card PS2 (" + result.report.format + ").";
+      });
+      const psFolderInput = document.createElement("input");
+      psFolderInput.type = "file";
+      psFolderInput.multiple = true;
+      psFolderInput.setAttribute("webkitdirectory", "");
+      psFolderInput.setAttribute("directory", "");
+      psFolderInput.hidden = true;
+      psFolderInput.addEventListener("change", async () => {
+        try {
+          const selected = Array.from(psFolderInput.files || []);
+          const entries = await Promise.all(selected.map(async file => ({
+            path: file.webkitRelativePath || file.name,
+            size: file.size,
+            bytes: await file.arrayBuffer()
+          })));
+          const result = inspectPlayStationSaveFolder(entries);
+          status.textContent = result.platform + " riconosciuta. Titolo: " + (result.title || "non presente") +
+            ". ID: " + (result.titleId || "non presente") + ". File: " + result.fileCount +
+            ". Dimensione: " + result.totalBytes + " byte. Elementi di sicurezza rilevati: " +
+            result.securityFiles.length + ". " + result.warning;
+        } catch (e) { status.textContent = "Analisi PS3/PS4 non completata: " + e.message; }
+      });
+      area.appendChild(psFolderInput);
+      addButton("PS3/PS4: analizza cartella salvataggio", async () => {
+        psFolderInput.click();
       });
       addButton("PlayStation: analizza PARAM.SFO", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
