@@ -58,3 +58,14 @@ Il repository include un workflow GitHub Actions per pubblicare il sito su GitHu
 
 ## Privacy e sicurezza
 I file vengono letti localmente tramite File API e Web Crypto. Il frontend non li invia a un server. Conservare sempre il file originale e lavorare su copie.
+
+
+### LEGO Dimensions — conversione PS3 ↔ PS4 (RPCS3 / shadPS4)
+
+È disponibile un adattatore specifico per **LEGO Dimensions**, versione salvataggio 13, nelle due direzioni:
+- cartella salvataggio PS3/RPCS3 → cartella dati PS4/shadPS4;
+- cartella dati PS4/shadPS4 → cartella salvataggio PS3/RPCS3.
+
+L'adattatore riconosce il file principale, verifica l'intestazione e il `PARAM.SFO` (edizioni PS3 BLES02105/BLUS31488 e PS4 CUSA01176), riallinea l'ordine dei campi a 64 bit del payload, gestisce l'allineamento PS4 e genera i file dati nel layout atteso. Ignora le opzioni non traducibili e non include i metadati dello slot di destinazione.
+
+**Importante:** questo adattatore è per i file leggibili degli emulatori RPCS3 e shadPS4, non è un convertitore universale per i salvataggi USB cifrati delle console retail. Crea prima uno slot di destinazione nel gioco/emulatore, conserva i suoi metadati (`PARAM.SFO`/icone PS3 oppure `sce_sys` PS4), sostituisci soltanto i file dati e usa sempre uno slot di prova. Il formato è specifico del gioco e la conversione deve essere collaudata con salvataggi reali prima di considerarla stabile.
