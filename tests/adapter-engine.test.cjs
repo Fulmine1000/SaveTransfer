@@ -45,11 +45,12 @@ function makePs2Card(withSpare = false) {
   new DataView(indirect.buffer, indirect.byteOffset).setUint32(0, 9, true);
   const fat = raw.subarray(9 * 1024, 10 * 1024);
   const fatView = new DataView(fat.buffer, fat.byteOffset);
-  fatView.setUint32(0, 0xffffffff, true); // cluster 41
-  fatView.setUint32(4, 0xffffffff, true); // cluster 42
-  ps2Entry(raw, 0, 0x8020, 41, 0, "BASLUS-12345");
-  ps2Entry(raw, 1024, 0x8010, 42, 5, "save.dat");
-  raw.set(Buffer.from("HELLO"), 42 * 1024);
+  fatView.setUint32(0, 0xffffffff, true); // root directory cluster offset 0
+  fatView.setUint32(4, 0xffffffff, true); // save directory cluster offset 1
+  fatView.setUint32(8, 0xffffffff, true); // file cluster offset 2
+  ps2Entry(raw, 41 * 1024, 0x8020, 1, 0, "BASLUS-12345");
+  ps2Entry(raw, 42 * 1024, 0x8010, 2, 5, "save.dat");
+  raw.set(Buffer.from("HELLO"), 43 * 1024);
   if (!withSpare) return raw;
   const pages = raw.length / 512;
   const out = new Uint8Array(pages * 528);
