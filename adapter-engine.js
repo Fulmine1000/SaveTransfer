@@ -1484,34 +1484,12 @@
     };
   }
   function convertGta5Save(sourceInput, targetTemplateInput) {
-    const source = gta5DecodeSave(sourceInput);
-    const targetTemplate = gta5DecodeSave(targetTemplateInput);
-    if (source.platform === targetTemplate.platform) throw new Error("Per la conversione GTA V seleziona un file sorgente e un modello della piattaforma opposta.");
-    const a = source.schema, b = targetTemplate.schema;
-    if (a.psoVersion !== b.psoVersion || a.schemaSize !== b.schemaSize ||
-        a.schema.some((value, index) => value !== b.schema[index])) {
-      throw new Error("Conversione GTA V bloccata: lo schema PSO/PSCH del salvataggio sorgente è diverso da quello del modello di destinazione. Serve una mappatura specifica tra queste revisioni; copiare il payload rischierebbe di corrompere il salvataggio.");
-    }
-    const targetPlatform = targetTemplate.platform;
-    const sourcePayload = source.bytes.subarray(source.payloadOffset);
-    let targetPlain;
-    if (targetPlatform === "PS4") {
-      targetPlain = new Uint8Array(0x114 + sourcePayload.length);
-      targetPlain.set(targetTemplate.bytes.subarray(0, 0x114), 0);
-      targetPlain.set(sourcePayload, 0x114);
-    } else {
-      targetPlain = sourcePayload.slice();
-    }
-    const encoded = gta5EncodePlain(targetPlain);
-    return {
-      blob: new Blob([encoded.bytes], { type: "application/octet-stream" }),
-      name: targetPlatform === "PS3" ? "RAGE.SAV" : "SGTA50000",
-      report: { game: "Grand Theft Auto V", source: source.platform, target: targetPlatform,
-        payloadConverted: true, checksumRebuilt: true, schemaMatched: true,
-        sourcePsoVersion: a.psoVersion, targetPsoVersion: b.psoVersion,
-        schemaFingerprint: gta5Joaat(a.schema, 0).toString(16).padStart(8, "0"),
-        warning: "Sostituisci solo il file dati nel salvataggio di destinazione già creato dal gioco. Le firme/account PS3 e il contenitore/account PS4 non vengono modificati." }
-    };
+    // Decryption/re-encryption is not a PS3↔PS4 save mapper. Until a
+    // real cross-generation field/schema mapping is validated against
+    // retail saves, fail closed instead of producing a misleading output.
+    gta5DecodeSave(sourceInput);
+    gta5DecodeSave(targetTemplateInput);
+    throw new Error("Conversione GTA V PS3 ↔ PS4 non ancora disponibile: i file sono stati riconosciuti, ma manca una mappatura verificata dei dati tra le due versioni del gioco. Decifrare e ricifrare o copiare il payload non trasferisce correttamente i progressi. Nessun file convertito è stato generato.");
   }
 
   const api = {
