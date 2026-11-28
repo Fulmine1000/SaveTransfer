@@ -280,3 +280,37 @@ test("combines multiple MCS saves into one PS1 memory card and extracts them int
 test("rejects a multi-MCS set that exceeds PS1 memory card capacity", () => {
   assert.throws(() => A.buildMcrFromMcsFiles(Array.from({ length: 16 }, () => makeMcs(1))), /al massimo 15/);
 });
+
+function makePsSaveSfo() { return makeSfo(); }
+
+test("PS3 SAVEDATA folder inspection reads metadata and flags PFD without changing files", () => {
+  const sfo = makePsSaveSfo();
+  const report = A.inspectPlayStationSaveFolder([
+    { path: "PS3/SAVEDATA/BLUS12345/PARAM.SFO", bytes: sfo },
+    { path: "PS3/SAVEDATA/BLUS12345/PARAM.PFD", bytes: new Uint8Array([1, 2, 3]) },
+    { path: "PS3/SAVEDATA/BLUS12345/ICON0.PNG", bytes: new Uint8Array([4, 5]) }
+  ]);
+  assert.equal(report.valid, true);
+  assert.equal(report.platform, "PlayStation 3");
+  assert.equal(report.title, "Demo PSP Save");
+  assert.equal(report.fileCount, 3);
+  assert.equal(report.securityFiles.length, 1);
+  assert.equal(report.payloadConverted, false);
+});
+
+test("PS4 sce_sys save folder inspection identifies platform and metadata", () => {
+  const report = A.inspectPlayStationSaveFolder([
+    { path: "PS4/SAVEDATA/CUSA12345/sce_sys/param.sfo", bytes: makePsSaveSfo() },
+    { path: "PS4/SAVEDATA/CUSA12345/sce_sys/keystone", bytes: new Uint8Array([1]) },
+    { path: "PS4/SAVEDATA/CUSA12345/savedata.bin", bytes: new Uint8Array([2, 3]) }
+  ]);
+  assert.equal(report.platform, "PlayStation 4");
+  assert.equal(report.format, "Cartella PS4 SAVEDATA");
+  assert.equal(report.securityFiles.length, 2);
+  assert.equal(report.payloadConverted, false);
+});
+
+test("PlayStation save folder inspection rejects missing or malformed PARAM.SFO", () => {
+  assert.throws(() => A.inspectPlayStationSaveFolder([{ path: "PS3/SAVEDATA/ABC/file.bin", bytes: new Uint8Array([1]) }]), /esattamente un PARAM.SFO/);
+  assert.throws(() => A.inspectPlayStationSaveFolder([{ path: "PS4/SAVEDATA/ABC/sce_sys/param.sfo", bytes: new Uint8Array([1, 2]) }]), /PARAM.SFO troppo piccolo/);
+});
