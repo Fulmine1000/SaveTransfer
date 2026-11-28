@@ -33,6 +33,24 @@ test("MCS -> MCR -> MCS round-trip preserves save data", () => {
   assert.deepEqual(Buffer.from(extracted.outputs[0].bytes.slice(128)), Buffer.from(original.slice(128)));
 });
 
+test("unwraps common PS1 card containers MEM, PSV/PSX and GME", () => {
+  const raw = A.buildMcrFromMcs(makeMcs()).bytes;
+  const cases = [
+    { size: 64, magic: "VgsM", name: "card.mem", offset: 64, container: "Connectix VGS MEM" },
+    { size: 256, magic: "PSV", name: "card.psx", offset: 256, container: "PlayStation Magazine PSV/PSX" },
+    { size: 0x0f40, magic: "123-456-STD\\0", name: "card.gme", offset: 0x0f40, container: "InterAct DexDrive GME" }
+  ];
+  for (const item of cases) {
+    const wrapped = new Uint8Array(item.size + raw.length);
+    wrapped.set(Buffer.from(item.magic, "ascii"), 0);
+    wrapped.set(raw, item.offset);
+    const result = A.unwrapPs1Card(wrapped, item.name);
+    assert.equal(result.container, item.container);
+    assert.deepEqual(Buffer.from(result.bytes), Buffer.from(raw));
+    assert.equal(A.extractMcsFiles(result).outputs.length, 1);
+  }
+});
+
 test("MCS multi-block -> MCR -> MCS preserves block order", () => {
   const original = makeMcs(2);
   const card = A.buildMcrFromMcs(original);
