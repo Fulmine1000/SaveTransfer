@@ -370,8 +370,9 @@
       "\nSalvataggi saltati per regione sconosciuta: " + skipped.length +
       "\n\nOgni file GCI conserva header e blocchi dati originali.\n"
     );
+    const exportedCount = files.length;
     files.push({ name: "SaveTransfer-INFO.txt", bytes: info });
-    return { blob: makeZip(files), name: "GameCube-RAW-esportazione-GCI.zip", report, exported: files.length, skipped };
+    return { blob: makeZip(files), name: "GameCube-RAW-esportazione-GCI.zip", report, exported: exportedCount, skipped };
   }
 
   function downloadBlob(blob, name) {
