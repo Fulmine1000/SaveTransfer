@@ -296,6 +296,12 @@
     const allocOffset = readU32(b, 0x34);
     const allocEnd = readU32(b, 0x38);
     const rootCluster = readU32(b, 0x3c);
+    const cardType = b[0x150];
+    if (cardType !== 2) throw new Error("Il superblock non identifica una memory card PS2 standard.");
+    for (let i = 0; i < 32; i++) {
+      const bad = readU32(b, 0xd0 + i * 4);
+      if (bad !== 0xffffffff) throw new Error("La memory card dichiara blocchi NAND difettosi: dump con bad-block remapping non ancora supportato.");
+    }
     if (pageSize !== 512 || pagesPerCluster < 1 || pageSize * pagesPerCluster !== 1024 ||
         pagesPerBlock < 2 || clustersPerCard * 1024 > b.length ||
         allocOffset >= allocEnd || allocEnd > clustersPerCard || rootCluster >= clustersPerCard) {
@@ -361,12 +367,15 @@
       cluster: readU32(buf, off + 0x10),
       name: ascii(buf, off + 0x40, off + 0x60)
     });
-    function readDirectory(cluster) {
+    function readDirectory(cluster, expectedEntries) {
       const chain = chainFor(cluster);
       const bytes = new Uint8Array(chain.length * clusterSize);
       chain.forEach((c, i) => bytes.set(readCluster(allocOffset + c), i * clusterSize));
+      const count = expectedEntries == null ? readU32(bytes, 4) : expectedEntries;
+      if (!Number.isInteger(count) || count < 2 || count > bytes.length / 512) throw new Error("Numero di voci directory PS2 non valido.");
       const entries = [];
-      for (let off = 0; off + 512 <= bytes.length; off += 512) {
+      for (let index = 0; index < count; index++) {
+        const off = index * 512;
         const e = entry(bytes, off);
         if (!(e.mode & 0x8000)) continue;
         if (!e.name || e.name === "." || e.name === "..") continue;
@@ -375,23 +384,23 @@
       return entries;
     }
     const files = [], dirs = [], visited = new Set();
-    function walk(cluster, path, depth) {
+    function walk(cluster, path, depth, entryCount) {
       if (depth > 32) throw new Error("Profondità directory PS2 eccessiva.");
       if (visited.has(cluster)) throw new Error("Directory PS2 ciclica o condivisa.");
       visited.add(cluster);
-      for (const e of readDirectory(cluster)) {
+      for (const e of readDirectory(cluster, entryCount)) {
         const name = safeName(e.name);
         const isDir = (e.mode & 0x20) !== 0;
         if (isDir) {
           dirs.push(path ? path + "/" + name : name);
-          walk(e.cluster, path ? path + "/" + name : name, depth + 1);
+          walk(e.cluster, path ? path + "/" + name : name, depth + 1, e.length);
         } else if (e.mode & 0x10) {
           const data = readFile(e.cluster, e.length);
           files.push({ name: (path ? path + "/" : "") + name, bytes: data.bytes, size: e.length, firstCluster: e.cluster });
         }
       }
     }
-    walk(rootCluster, "", 0);
+    walk(rootCluster, "", 0, null);
     return {
       valid: true, format: normalized.spare ? "PS2 raw dump con spare/ECC area" : "PS2 data-area image",
       pageSize, pagesPerCluster, pagesPerBlock, clustersPerCard, allocOffset, allocEnd,
