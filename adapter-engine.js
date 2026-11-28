@@ -493,6 +493,42 @@
     };
   }
 
+  // Crea un archivio di backup integro di una cartella PS3/PS4; non converte il payload.
+  function packagePlayStationSaveFolder(fileEntries) {
+    const report = inspectPlayStationSaveFolder(fileEntries);
+    const seen = new Set();
+    const entries = [];
+    for (const file of fileEntries) {
+      const originalPath = String(file.path || file.webkitRelativePath || file.name || "")
+        .split(String.fromCharCode(92)).join("/");
+      const path = originalPath.replace(/^\/+/, "").split("/").filter(Boolean).join("/");
+      if (!path || path.split("/").some(part => part === "." || part === "..")) {
+        throw new Error("Percorso file non sicuro nell'archivio di backup.");
+      }
+      const key = path.toLowerCase();
+      if (seen.has(key)) throw new Error("Percorso duplicato nella cartella: " + path);
+      seen.add(key);
+      if (file.bytes == null) throw new Error("Contenuto non disponibile per il file: " + path);
+      entries.push({ name: path, bytes: bytesOf(file.bytes) });
+    }
+    const info = new TextEncoder().encode(
+      "SaveTransfer - Backup cartella " + report.platform + "\n" +
+      "Titolo: " + (report.title || "non presente") + "\n" +
+      "Title ID: " + (report.titleId || "non presente") + "\n" +
+      "File inclusi: " + report.fileCount + "\n" +
+      "Dimensione originale: " + report.totalBytes + " byte\n\n" +
+      "Questo archivio conserva i file originali e la loro struttura di cartelle. " +
+      "NON e' una conversione del salvataggio e non rimuove cifratura, firme, " +
+      "licenze o vincoli account. Conservare anche una copia separata dell'originale.\n"
+    );
+    entries.push({ name: "SaveTransfer-BACKUP-INFO.txt", bytes: info });
+    return {
+      blob: makeZip(entries),
+      name: report.platform.replace(/[^A-Za-z0-9]+/g, "-") + "-SaveTransfer-Backup.zip",
+      report
+    };
+  }
+
   function buildPs2Psu(save) {
     const parts = [save.directoryEntry, save.dotEntry, save.dotDotEntry];
     for (const file of save.files) {
@@ -838,7 +874,7 @@
         downloadBlob(result.blob, result.name);
         status.textContent = result.report.files.length + " file estratti da una memory card PS2 (" + result.report.format + ").";
       });
-      const psFolderInput = document.createElement("input");
+      let psFolderAction = "inspect";\n      const psFolderInput = document.createElement("input");
       psFolderInput.type = "file";
       psFolderInput.multiple = true;
       psFolderInput.setAttribute("webkitdirectory", "");
