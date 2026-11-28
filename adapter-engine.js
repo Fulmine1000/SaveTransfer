@@ -33,11 +33,12 @@
     for (let i = 0; i < 15; i++) {
       const off = 128 + i * FRAME_SIZE;
       const e = b.subarray(off, off + FRAME_SIZE);
-      const state = e[0];
-      const entry = { index: i, offset: off, state, checksumValid: checksumFrame(e), next: readU16(e, 8) };
-      directory.push(entry);
-      if (state !== 0x51 && state !== 0xA1) continue;
-      if (state === 0xA1) continue;
+      directory.push({ index: i, offset: off, state: e[0], checksumValid: checksumFrame(e), next: readU16(e, 8) });
+    }
+    for (let i = 0; i < 15; i++) {
+      const entry = directory[i];
+      if (entry.state !== 0x51) continue;
+      const e = b.subarray(entry.offset, entry.offset + FRAME_SIZE);
       const size = readU32(e, 4);
       const name = ascii(e, 10, 31);
       const save = { name, size, firstBlock: i, blocks: [], valid: true, errors: [] };
@@ -59,6 +60,10 @@
           save.errors.push("Stato dei blocchi incoerente con la catena del salvataggio.");
           break;
         }
+        if (n > 0 && !dir.checksumValid) {
+          save.errors.push("Checksum di una directory entry della catena non valido.");
+          break;
+        }
         save.blocks.push(current);
         if (n < expected - 1) {
           if (dir.next > 14) {
@@ -71,8 +76,7 @@
         }
       }
       if (save.blocks.length === expected && !save.errors.length) {
-        const parts = save.blocks.map(index => b.slice((index + 1) * BLOCK_SIZE, (index + 2) * BLOCK_SIZE));
-        save.data = parts;
+        save.data = save.blocks.map(index => b.slice((index + 1) * BLOCK_SIZE, (index + 2) * BLOCK_SIZE));
       } else {
         save.valid = false;
       }
