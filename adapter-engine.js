@@ -268,6 +268,7 @@
     downloadBlob
   };
   root.SaveTransferAdapters = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 
   if (typeof document !== "undefined") {
     document.addEventListener("DOMContentLoaded", () => {
