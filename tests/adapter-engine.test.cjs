@@ -21,6 +21,57 @@ function makeMcs(blocks = 1) {
   return b;
 }
 
+
+function ps2Entry(b, off, mode, cluster, length, name) {
+  writeBE16(b, off, mode);
+  new DataView(b.buffer, b.byteOffset, b.byteLength).setUint32(off + 4, length, true);
+  new DataView(b.buffer, b.byteOffset, b.byteLength).setUint32(off + 0x10, cluster, true);
+  b.set(Buffer.from(name, "ascii"), off + 0x40);
+}
+function makePs2Card(withSpare = false) {
+  const raw = new Uint8Array(8 * 1024 * 1024);
+  raw.set(Buffer.from("Sony PS2 Memory Card Format ", "ascii"), 0);
+  const dv = new DataView(raw.buffer);
+  dv.setUint16(0x28, 512, true);
+  dv.setUint16(0x2a, 2, true);
+  dv.setUint16(0x2c, 16, true);
+  dv.setUint32(0x30, 8192, true);
+  dv.setUint32(0x34, 41, true);
+  dv.setUint32(0x38, 8135, true);
+  dv.setUint32(0x3c, 0, true);
+  dv.setUint32(0x50, 8, true);
+  for (let i = 1; i < 32; i++) dv.setUint32(0x50 + i * 4, 0xffffffff, true);
+  const indirect = raw.subarray(8 * 1024, 9 * 1024);
+  new DataView(indirect.buffer, indirect.byteOffset).setUint32(0, 9, true);
+  const fat = raw.subarray(9 * 1024, 10 * 1024);
+  const fatView = new DataView(fat.buffer, fat.byteOffset);
+  fatView.setUint32(0, 0xffffffff, true); // cluster 41
+  fatView.setUint32(4, 0xffffffff, true); // cluster 42
+  ps2Entry(raw, 0, 0x8020, 41, 0, "BASLUS-12345");
+  ps2Entry(raw, 1024, 0x8010, 42, 5, "save.dat");
+  raw.set(Buffer.from("HELLO"), 42 * 1024);
+  if (!withSpare) return raw;
+  const pages = raw.length / 512;
+  const out = new Uint8Array(pages * 528);
+  for (let p = 0; p < pages; p++) out.set(raw.subarray(p * 512, p * 512 + 512), p * 528);
+  return out;
+}
+
+test("PS2 memory card extracts directory files from 512-byte page image", () => {
+  const card = makePs2Card(false);
+  const result = A.inspectPs2Card(card);
+  assert.equal(result.valid, true);
+  assert.equal(result.files.length, 1);
+  assert.equal(result.files[0].name, "BASLUS-12345/save.dat");
+  assert.equal(Buffer.from(result.files[0].bytes).toString("ascii"), "HELLO");
+});
+test("PS2 memory card extracts from 528-byte page dump with spare area", () => {
+  const result = A.inspectPs2Card(makePs2Card(true));
+  assert.equal(result.format, "PS2 raw dump con spare/ECC area");
+  assert.equal(result.files.length, 1);
+  assert.equal(Buffer.from(result.files[0].bytes).toString("ascii"), "HELLO");
+});
+
 test("MCS -> MCR -> MCS round-trip preserves save data", () => {
   const original = makeMcs();
   const card = A.buildMcrFromMcs(original);
