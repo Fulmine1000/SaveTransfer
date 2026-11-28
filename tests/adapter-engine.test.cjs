@@ -48,7 +48,7 @@ function makePs2Card(withSpare = false) {
   const fat = raw.subarray(9 * 1024, 10 * 1024);
   const fatView = new DataView(fat.buffer, fat.byteOffset);
   fatView.setUint32(0, 0xffffffff, true); // root directory cluster offset 0
-  fatView.setUint32(4, 2, true); // save directory cluster offset 1 -> 2
+  fatView.setUint32(4, 0x80000002, true); // save directory cluster offset 1 -> 2
   fatView.setUint32(8, 0xffffffff, true); // end of save directory chain
   fatView.setUint32(12, 0xffffffff, true); // file cluster offset 3
   ps2Entry(raw, 41 * 1024, 0x8020, 0, 2, ".");
