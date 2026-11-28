@@ -1637,6 +1637,32 @@
         psFolderAction = "lego";
         psFolderInput.click();
       });
+
+      addButton("GTA V: analizza e decifra RAGE.SAV / SGTA50000", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (selected.length !== 1) throw new Error("Seleziona un solo file GTA V: RAGE.SAV (PS3) oppure SGTA50000 (PS4).");
+        const result = decryptGta5Save(await selected[0].arrayBuffer());
+        downloadBlob(result.blob, result.name);
+        status.textContent = "GTA V " + result.report.platform + " riconosciuto. Payload PSO versione " +
+          result.report.psoVersion.toString(16) + ", schema PSCH " + result.report.schemaBytes +
+          " byte, checksum CHKS valido. File interno decifrato scaricato. La protezione esterna della console non è stata modificata.";
+      });
+      addButton("GTA V: ricifra file interno decifrato", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (selected.length !== 1) throw new Error("Seleziona un solo file GTA V già decifrato.");
+        const result = encryptGta5Save(await selected[0].arrayBuffer());
+        downloadBlob(result.blob, result.name);
+        status.textContent = "File GTA V " + result.report.platform + " ricifrato. Checksum CHKS ricostruito. La firma/account della console resta separata.";
+      });
+      addButton("GTA V: converti PS3 ↔ PS4 (sorgente + modello)", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (selected.length !== 2) throw new Error("Seleziona due file: il salvataggio sorgente e un salvataggio modello già creato dal gioco sulla piattaforma di destinazione.");
+        const [first, second] = await Promise.all(selected.map(file => file.arrayBuffer()));
+        const result = convertGta5Save(first, second);
+        downloadBlob(result.blob, result.name);
+        status.textContent = "GTA V convertito " + result.report.source + " → " + result.report.target +
+          ". Schema PSO/PSCH identico, checksum ricostruito. " + result.report.warning;
+      });
       addButton("PlayStation: analizza PARAM.SFO", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
