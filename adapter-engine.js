@@ -365,7 +365,8 @@
       mode: readU16(buf, off),
       length: readU32(buf, off + 4),
       cluster: readU32(buf, off + 0x10),
-      name: ascii(buf, off + 0x40, off + 0x60)
+      name: ascii(buf, off + 0x40, off + 0x60),
+      raw: buf.slice(off, off + 512)
     });
     function readDirectory(cluster, expectedEntries) {
       const chain = chainFor(cluster);
@@ -378,21 +379,33 @@
         const off = index * 512;
         const e = entry(bytes, off);
         if (!(e.mode & 0x8000)) continue;
-        if (!e.name || e.name === "." || e.name === "..") continue;
+        if (!e.name) continue;
         entries.push(e);
       }
       return entries;
     }
-    const files = [], dirs = [], visited = new Set();
+    const files = [], dirs = [], psuSaves = [], visited = new Set();
     function walk(cluster, path, depth, entryCount) {
       if (depth > 32) throw new Error("Profondità directory PS2 eccessiva.");
       if (visited.has(cluster)) throw new Error("Directory PS2 ciclica o condivisa.");
       visited.add(cluster);
       for (const e of readDirectory(cluster, entryCount)) {
+        if (e.name === "." || e.name === "..") continue;
         const name = safeName(e.name);
         const isDir = (e.mode & 0x20) !== 0;
         if (isDir) {
           dirs.push(path ? path + "/" + name : name);
+          if (depth === 0) {
+            const children = readDirectory(e.cluster, e.length);
+            if (children.length < 2 || children[0].name !== "." || children[1].name !== "..") throw new Error("Directory PS2 senza voci . e .. valide: " + name);
+            const saveFiles = [];
+            for (const child of children.slice(2)) {
+              if (!(child.mode & 0x10) || (child.mode & 0x20)) throw new Error("Il salvataggio PS2 contiene sottodirectory o voci non supportate: " + name);
+              const content = readFile(child.cluster, child.length);
+              saveFiles.push({ entry: child.raw, name: child.name, bytes: content.bytes });
+            }
+            psuSaves.push({ name, directoryEntry: e.raw, dotEntry: children[0].raw, dotDotEntry: children[1].raw, files: saveFiles });
+          }
           walk(e.cluster, path ? path + "/" + name : name, depth + 1, e.length);
         } else if (e.mode & 0x10) {
           const data = readFile(e.cluster, e.length);
@@ -404,8 +417,37 @@
     return {
       valid: true, format: normalized.spare ? "PS2 raw dump con spare/ECC area" : "PS2 data-area image",
       pageSize, pagesPerCluster, pagesPerBlock, clustersPerCard, allocOffset, allocEnd,
-      files, directories: dirs, _readCluster: readCluster
+      files, directories: dirs, psuSaves, _readCluster: readCluster
     };
+  }
+
+  function buildPs2Psu(save) {
+    const parts = [save.directoryEntry, save.dotEntry, save.dotDotEntry];
+    for (const file of save.files) {
+      parts.push(file.entry, file.bytes);
+      const padding = (1024 - (file.bytes.length % 1024)) % 1024;
+      if (padding) parts.push(new Uint8Array(padding));
+    }
+    const length = parts.reduce((sum, p) => sum + p.length, 0);
+    const out = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) { out.set(part, offset); offset += part.length; }
+    return out;
+  }
+
+  function exportPs2Psu(input) {
+    const report = inspectPs2Card(input);
+    if (!report.psuSaves.length) throw new Error("Nessun salvataggio PS2 esportabile in formato PSU.");
+    const entries = report.psuSaves.map(save => ({
+      name: safeName(save.name) + ".psu",
+      bytes: buildPs2Psu(save)
+    }));
+    entries.push({ name: "SaveTransfer-INFO.txt", bytes: new TextEncoder().encode(
+      "SaveTransfer - Esportazione salvataggi PS2 in formato PSU\n" +
+      "Salvataggi: " + report.psuSaves.length + "\nFormato sorgente: " + report.format +
+      "\n\nI file e le directory entry sono mantenuti; il padding dei dati è rigenerato a 1024 byte.\n"
+    )});
+    return { blob: makeZip(entries), name: "PS2-salvataggi-PSU.zip", report };
   }
 
   function exportPs2Card(input) {
@@ -566,6 +608,8 @@
     prepareDolphinRaw,
     inspectPs2Card,
     exportPs2Card,
+    buildPs2Psu,
+    exportPs2Psu,
     makeZip,
     downloadBlob
   };
@@ -595,6 +639,14 @@
         });
         buttons.appendChild(button);
       };
+      addButton("PS2: converti memory card in salvataggi PSU", async () => {
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
+        if (!f) throw new Error("Seleziona prima un file.");
+        if (!/\.(ps2|bin|raw)$/i.test(f.name)) throw new Error("Seleziona una memory card PS2 .ps2, .bin o .raw.");
+        const result = exportPs2Psu(await f.arrayBuffer());
+        downloadBlob(result.blob, result.name);
+        status.textContent = result.report.psuSaves.length + " salvataggi PS2 convertiti in contenitori PSU.";
+      });
       addButton("PS2: estrai salvataggi da memory card RAW", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
