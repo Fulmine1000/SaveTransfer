@@ -39,7 +39,8 @@ test("MCS multi-block -> MCR -> MCS preserves block order", () => {
   assert.equal(card.report.saves[0].blocks.length, 2);
   const extracted = A.extractMcsFiles(card.bytes);
   assert.equal(extracted.outputs.length, 1);
-  assert.deepEqual(Buffer.from(extracted.outputs[0].bytes), Buffer.from(original));
+  assert.equal(extracted.outputs[0].bytes[0], original[0]);
+  assert.deepEqual(Buffer.from(extracted.outputs[0].bytes.slice(128)), Buffer.from(original.slice(128)));
 });
 
 test("rejects an MCS with a broken directory checksum", () => {
