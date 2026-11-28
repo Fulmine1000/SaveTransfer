@@ -1,28 +1,39 @@
 # SaveTransfer
 
-Laboratorio web in italiano per ispezionare file di salvataggio e documentare compatibilità tra piattaforme.
+Laboratorio web indipendente per analizzare file di salvataggio e documentare percorsi di trasferimento tra piattaforme.
+
+## Copertura
+Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, Nintendo, PC, Steam Deck e dispositivi mobili. Il catalogo iniziale contiene titoli di molte serie; non è una lista chiusa. Un gioco non presente può comunque essere inserito nell'analisi: il nome è libero e il file viene esaminato localmente.
 
 ## Funzioni presenti
-- Interfaccia responsive desktop/mobile.
-- Selezione piattaforme e ricerca gioco.
-- Caricamento e drag-and-drop locale.
-- Lettura nome, dimensione, MIME, data e primi byte.
-- Hash SHA-256 via Web Crypto.
+- Interfaccia responsive desktop/mobile in italiano.
+- Selezione piattaforme di origine e destinazione.
+- Ricerca in un catalogo esteso di giochi.
+- Caricamento e drag-and-drop locale di qualsiasi file.
+- Lettura nome, dimensione, MIME, data, primi byte e hash SHA-256.
+- Riconoscimento preliminare di alcuni contenitori/firme (ZIP, SQLite, PDF, DDS, ELF, JSON, XML e categorie basate sull'estensione).
 - Catalogo con stati espliciti e modulo richieste via GitHub Issues.
 - Nessun upload dei file dal frontend.
 
-## Stato delle conversioni
-**Le conversioni binarie non sono ancora implementate.** Le voci del catalogo sono informative: le funzioni ufficiali vanno verificate per edizione, account, regione e versione. Ogni adattatore futuro dovrà essere specifico e testato. Non verranno generati output fingendo una conversione.
+## Limiti tecnici importanti
+**Non esiste un convertitore universale per tutti i salvataggi.** Ogni gioco può usare strutture, compressione, cifratura, firme, identificativi, regioni e vincoli di versione differenti. Il riconoscimento del tipo di file è preliminare e non dimostra che un file sia un salvataggio valido. Le etichette del catalogo non garantiscono la compatibilità: indicano solo percorsi da verificare.
+
+Le conversioni binarie verranno abilitate solo con un adattatore specifico, documentato e testato con file campione leciti. Non verranno generati output fingendo una conversione o cambiando semplicemente l'estensione. Non saranno aggirati DRM, protezioni account, sistemi anti-cheat o controlli di sicurezza.
+
+## Architettura prevista per gli adattatori
+Ogni adattatore dovrà dichiarare almeno:
+- gioco, edizione e identificativo;
+- piattaforma e formato sorgente/destinazione;
+- regione e intervallo di versioni supportate;
+- controlli d'integrità e prerequisiti;
+- trasformazioni documentate;
+- test automatici e file campione;
+- possibilità di creare un backup e verificare il risultato.
+
+Se uno di questi requisiti manca, il percorso resta informativo e non viene presentato come conversione disponibile.
 
 ## Pubblicazione
 GitHub Pages: Settings → Pages → Deploy from a branch → `main` → `/(root)`.
 
-## Sicurezza
-I file vengono letti localmente tramite File API e Web Crypto. Conservare sempre il file originale. Nessun bypass di DRM, protezioni account o anti-cheat.
-
-## Roadmap
-1. Specifiche per gioco/piattaforma/versione/regione.
-2. Adattatori indipendenti e fonti documentate.
-3. Fixture e test automatici.
-4. Backup e validazione del file risultante.
-5. Conversione abilitata solo per casi verificati.
+## Privacy e sicurezza
+I file vengono letti localmente tramite File API e Web Crypto. Il frontend non li invia a un server. Conservare sempre il file originale e lavorare su copie.
