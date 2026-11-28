@@ -487,21 +487,35 @@ function writeBe32(bytes, offset, value) {
   bytes[offset] = value >>> 24; bytes[offset + 1] = value >>> 16;
   bytes[offset + 2] = value >>> 8; bytes[offset + 3] = value;
 }
-function makeGta5Payload(schemaByte = 0x5a, psoVersion = 0x00010000) {
-  const b = new Uint8Array(96);
+function makeGta5Payload(schemaByte = 0x5a, pmapVersion = 0x1c) {
+  const b = new Uint8Array(100);
   b.set(Buffer.from("PSIN", "ascii"), 0);
-  writeBe32(b, 4, psoVersion);
-  b.set(Buffer.from("PSCH", "ascii"), 16);
-  writeBe32(b, 20, 16);
-  b.fill(schemaByte, 24, 32);
-  b.set(Buffer.from("PSIG", "ascii"), 32);
-  b.set(Buffer.from("CHKS", "ascii"), 64);
-  writeBe32(b, 68, 0x14);
-  writeBe32(b, 72, 84);
-  b.fill(0x70, 80, 84);
-  const range = b.slice(0, 84);
-  range.fill(0, 72, 80);
-  writeBe32(b, 76, A.gta5Joaat(range, 0x3fac7125));
+  writeBe32(b, 4, 16); // relative PMAP pointer, not a game version
+
+  b.set(Buffer.from("PMAP", "ascii"), 16);
+  writeBe32(b, 20, 32);
+  writeBe32(b, 24, pmapVersion);
+  writeBe32(b, 28, (1 << 16) | 0x7070);
+  writeBe32(b, 32, 0x12345678);
+  writeBe32(b, 36, 8);
+  writeBe32(b, 40, 0);
+  writeBe32(b, 44, 8);
+
+  b.set(Buffer.from("PSCH", "ascii"), 48);
+  writeBe32(b, 52, 24);
+  writeBe32(b, 56, 1);
+  writeBe32(b, 60, 0x12345678);
+  writeBe32(b, 64, 8);
+  b.fill(schemaByte, 68, 72);
+
+  b.set(Buffer.from("PSIG", "ascii"), 72);
+  b.set(Buffer.from("CHKS", "ascii"), 80);
+  writeBe32(b, 84, 0x14);
+  writeBe32(b, 88, 100);
+  b.fill(0x70, 96, 100);
+  const range = b.slice(0, 100);
+  range.fill(0, 88, 96);
+  writeBe32(b, 92, A.gta5Joaat(range, 0x3fac7125));
   return b;
 }
 function makeGta5Ps4Plain(payload) {
@@ -548,12 +562,17 @@ test("GTA V PS3 and PS4 save crypto decrypts, validates CHKS and re-encrypts", a
   assert.deepEqual(new Uint8Array(await ps4Dec.blob.arrayBuffer()), ps4Plain);
 });
 
-test("GTA V recognizes multiple PSO revisions without a fixed game-patch assumption", async () => {
-  for (const psoVersion of [0x00010000, 0x00010001, 0x00020000, 0x00030002]) {
-    const plain = makeGta5Payload(0x5a, psoVersion);
+test("GTA V parses PMAP and PSCH tables without mislabeling the PSIN pointer as a version", async () => {
+  for (const pmapVersion of [0x1c, 0x1d, 0x1e, 0x1f]) {
+    const plain = makeGta5Payload(0x5a, pmapVersion);
     const encrypted = new Uint8Array(await A.encryptGta5Save(plain).blob.arrayBuffer());
     const info = A.inspectGta5Save(encrypted);
-    assert.equal(info.psoVersion, psoVersion);
+    assert.equal(info.pmapVersion, pmapVersion);
+    assert.equal(info.pmapEntryCount, 1);
+    assert.equal(info.pmapEntries[0].hash, "12345678");
+    assert.equal(info.pmapEntries[0].offset, 8);
+    assert.equal(info.pmapEntries[0].length, 8);
+    assert.equal(info.schemaEntryCount, 1);
     assert.match(info.schemaFingerprint, /^[0-9a-f]{8}$/);
     assert.equal(info.revision.gamePatch, null);
     const decrypted = new Uint8Array(await A.decryptGta5Save(encrypted).blob.arrayBuffer());
