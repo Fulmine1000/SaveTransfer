@@ -314,3 +314,20 @@ test("PlayStation save folder inspection rejects missing or malformed PARAM.SFO"
   assert.throws(() => A.inspectPlayStationSaveFolder([{ path: "PS3/SAVEDATA/ABC/file.bin", bytes: new Uint8Array([1]) }]), /esattamente un PARAM.SFO/);
   assert.throws(() => A.inspectPlayStationSaveFolder([{ path: "PS4/SAVEDATA/ABC/sce_sys/param.sfo", bytes: new Uint8Array([1, 2]) }]), /PARAM.SFO troppo piccolo/);
 });
+
+test("PS3/PS4 folder backup preserves source files and rejects unsafe paths", async () => {
+  const sfo = makePsSaveSfo();
+  const inputs = [
+    { path: "PS3/SAVEDATA/BLUS12345/PARAM.SFO", bytes: sfo },
+    { path: "PS3/SAVEDATA/BLUS12345/PARAM.PFD", bytes: new Uint8Array([9, 8, 7]) }
+  ];
+  const result = A.packagePlayStationSaveFolder(inputs);
+  assert.equal(result.report.platform, "PlayStation 3");
+  const zip = new Uint8Array(await result.blob.arrayBuffer());
+  assert.deepEqual([...zip.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+  assert.match(result.name, /PlayStation-3-SaveTransfer-Backup\\.zip/);
+  assert.throws(() => A.packagePlayStationSaveFolder([
+    { path: "PS3/SAVEDATA/ABC/sce_sys/param.sfo", bytes: sfo },
+    { path: "../outside.bin", bytes: new Uint8Array([1]) }
+  ]), /Percorso file non sicuro/);
+});
