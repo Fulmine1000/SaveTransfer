@@ -57,17 +57,22 @@ Eseguire `npm test` con Node.js 20 o superiore. I test coprono anche PARAM.SFO s
 **Limiti:** non è supportata la conversione di altri giochi, revisioni diverse dalla 13, né dei pacchetti PS4 retail cifrati. Il test di round-trip usa una fixture sintetica e non sostituisce ancora una prova con salvataggi reali di entrambe le piattaforme. Non dichiarare l'adattatore pronto per console retail o per l'uso senza backup.
 
 
-## Grand Theft Auto V — PS3 / PS4 (sperimentale)
+## Grand Theft Auto V — PS3 / PS4 (ricerca sperimentale)
 
-**Implementato:** motore indipendente per il livello interno del salvataggio GTA V.
-- PS3 `RAGE.SAV`: riconoscimento del payload PSO, AES-256-ECB, checksum Jenkins `CHKS`.
-- PS4 `SGTA50000`: controllo header versione 1 e hash del titolo, payload a partire da `0x114`, AES-256-ECB e checksum `CHKS`.
-- Decifratura e ricifratura dei file interni, con verifica integrità prima di generare output.
-- Conversione PS3 ↔ PS4 con modello di destinazione: copia il payload soltanto se la versione PSO e l'intero blocco schema `PSCH` coincidono. In caso contrario si interrompe con un errore esplicito.
+**Implementato nel motore:**
+- PS3 `RAGE.SAV`: riconoscimento del payload PSO, AES-256-ECB e checksum Jenkins `CHKS`.
+- PS4: header versione 1, hash del titolo, payload da `0x114`, AES-256-ECB e checksum `CHKS`. Nei salvataggi PS4 esportati il payload di GTA V è comunemente contenuto in `memory.dat`; alcuni campioni di ricerca usano il nome `SGTA50000`.
+- Lettura del puntatore relativo `PSIN → PMAP`, delle 41 voci PMAP e della tabella hash/offset iniziale PSCH.
+- Verifica degli intervalli PMAP, dimensioni dei blocchi, numero di voci PSCH e checksum prima di accettare il payload.
+- Decifratura/ricifratura del livello interno; nessuna modifica automatica ai metadati di sistema o alle firme della cartella.
 
-**Non implementato:** mappatura dei dati di gioco PS3 → PS4 e PS4 → PS3 (necessaria per trasferire realmente i progressi), aggiornamento di `PARAM.PFD`, re-signing dell'account PS3, confezionamento del contenitore PS4 e migrazione GTA Online. Il file PS4 deve provenire da un export già reso accessibile dallo strumento usato sulla console. Il file risultante va inserito in uno slot già creato dal gioco e poi gestito con gli strumenti legittimi di backup/import della piattaforma. Non è stato eseguito un collaudo con salvataggi reali o hardware; i test automatici usano fixture sintetiche.
+**Ricerca della mappatura:** il confronto dei campioni pubblici PS3/PS4 ha rilevato 39 hash PMAP comuni su 41, due hash specifici per ciascuna piattaforma, revisione PMAP diversa (0x1C/0x1D) e numero di voci PSCH diverso (417/434). Alcuni blocchi condividono l'hash ma hanno dimensioni differenti. Questo offre una base concreta per associare i blocchi, ma non basta ancora a tradurre i dati interni.
 
-**Copertura delle revisioni:** l'adattatore non è vincolato a GTA V 1.27 né a un singolo Title ID. Riconosce i file interni PS3 `RAGE.SAV` e PS4 `SGTA50000` in base alla struttura binaria, legge la versione PSO e calcola un'impronta del blocco PSCH. La versione della patch del gioco non è sempre ricavabile dal solo file interno, quindi viene indicata come non determinata invece di inventarla. Decifratura/controllo checksum sono progettati per le revisioni che rispettano questo formato. **La conversione PS3 ↔ PS4 dei progressi non è ancora implementata:** anche uno schema identico non prova che i campi abbiano lo stesso significato tra le due build. Il motore blocca l'output cross-generation finché non esiste una mappatura verificata con salvataggi reali.
+**Non implementato:** il mapper semantico dei dati di gioco PS3 ↔ PS4, la trasformazione di array variabili, la ricostruzione e verifica completa del payload PS4 su build retail, l'aggiornamento di `PARAM.PFD`, il re-signing dell'account PS3, il confezionamento/import del contenitore PS4 e la migrazione GTA Online. La conversione cross-generation è intenzionalmente bloccata: il motore non genera un file che sembri convertito ma che in realtà contenga dati copiati o incompatibili.
+
+**Copertura delle revisioni:** il parser non assume che il campo a `PSIN + 4` sia una versione: è un puntatore relativo a PMAP. La versione della patch del gioco non viene inventata e resta non determinata se non è ricavabile da metadati verificabili. La decifratura/ricifratura non dimostra da sola la compatibilità con tutte le revisioni.
+
+Analisi riproducibile, campioni, misure PMAP/PSCH e prossimi passaggi: [GTA V PS3 → PS4 mapping research](GTA5_PS3_PS4_MAPPING_RESEARCH.md).
 
 ### Altri giochi PS3 / PS4 in ricerca
 
