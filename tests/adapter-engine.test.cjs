@@ -8,11 +8,11 @@ function checksum(frame) {
   frame[127] = x;
 }
 
-function makeMcs() {
-  const b = new Uint8Array(128 + 8192);
+function makeMcs(blocks = 1) {
+  const b = new Uint8Array(128 + 8192 * blocks);
   const e = b.subarray(0, 128);
   e[0] = 0x51;
-  e[4] = 0x00; e[5] = 0x20; // 8192 bytes
+  e[4] = 0x00; e[5] = 0x20 * blocks; // blocks * 8192 bytes
   e[8] = 0xff; e[9] = 0xff;
   const name = Buffer.from("BASLUS-12345TEST", "ascii");
   e.set(name.subarray(0, 20), 10);
@@ -27,6 +27,15 @@ test("MCS -> MCR -> MCS round-trip preserves save data", () => {
   assert.equal(card.bytes.length, 131072);
   assert.equal(card.report.valid, true);
   assert.equal(card.report.saves.length, 1);
+  const extracted = A.extractMcsFiles(card.bytes);
+  assert.equal(extracted.outputs.length, 1);
+  assert.deepEqual(Buffer.from(extracted.outputs[0].bytes), Buffer.from(original));
+});
+
+test("MCS multi-block -> MCR -> MCS preserves block order", () => {
+  const original = makeMcs(2);
+  const card = A.buildMcrFromMcs(original);
+  assert.equal(card.report.saves[0].blocks.length, 2);
   const extracted = A.extractMcsFiles(card.bytes);
   assert.equal(extracted.outputs.length, 1);
   assert.deepEqual(Buffer.from(extracted.outputs[0].bytes), Buffer.from(original));
