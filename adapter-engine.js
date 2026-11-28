@@ -725,7 +725,7 @@
       addButton("PlayStation: analizza PARAM.SFO", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
-        if (!/\\.sfo$/i.test(f.name)) throw new Error("Seleziona un file PARAM.SFO.");
+        if (f.name.split(".").pop().toLowerCase() !== "sfo") throw new Error("Seleziona un file PARAM.SFO.");
         const result = inspectParamSfo(await f.arrayBuffer());
         status.textContent = "PARAM.SFO valido. Titolo: " + (result.title || "non presente") +
           ". ID: " + (result.titleId || "non presente") + ". Categoria: " +
