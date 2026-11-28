@@ -41,3 +41,17 @@ La conversione dei dati interni di gioco fra piattaforme resta non implementata 
 
 ## Test
 Eseguire `npm test` con Node.js 20 o superiore. I test coprono anche PARAM.SFO sintetici validi e casi con firma/offset non validi. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), l'apertura dei contenitori VGS/PSV/GME, l'estrazione PS2 da fixture sintetiche con e senza spare area e la conversione PSU, il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici includono il riconoscimento sintetico delle cartelle PS3/PS4 e non sostituiscono il collaudo di importazione nel software/gioco reale.
+
+
+## LEGO Dimensions — PS3 ↔ PS4
+
+**Stato:** adattatore implementato per il salvataggio versione 13; test automatici sintetici. Destinazioni supportate: file dati di RPCS3 e shadPS4.
+
+- Riconosce `GAME01` (PS3) e `V2GAME01` (PS4), controlla header, versione, lunghezza e `PARAM.SFO`.
+- Accetta gli ID PS3 BLES02105/BLUS31488 e PS4 CUSA01176.
+- Converte l'ordine dei campi a 64 bit nel record stream, rimuove/inserisce il gap PS4 di 8 byte e scrive l'header nel byte order e nel padding del target.
+- Genera anche il file legacy `GAME01` richiesto dal layout PS4, ricavandolo dal prefisso del blob principale.
+- Non copia `PARAM.SFO`, `PARAM.PFD`, icone, `sce_sys`, `keystone` o `sealedkey`: il giocatore deve preservare i metadati del nuovo slot creato dal target.
+- Le opzioni raw non vengono trasferite. I DLC vengono convertiti solo se inclusi nella cartella sorgente.
+
+**Limiti:** non è supportata la conversione di altri giochi, revisioni diverse dalla 13, né dei pacchetti PS4 retail cifrati. Il test di round-trip usa una fixture sintetica e non sostituisce ancora una prova con salvataggi reali di entrambe le piattaforme. Non dichiarare l'adattatore pronto per console retail o per l'uso senza backup.
