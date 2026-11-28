@@ -1043,6 +1043,19 @@
         downloadBlob(result.blob, result.name);
         status.textContent = result.report.psuSaves.length + " salvataggi PS2 convertiti in contenitori PSU.";
       });
+      addButton("PS2: converti uno o più PSU in memory card", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (!selected.length) throw new Error("Seleziona almeno un file PSU.");
+        if (selected.some(file => !/\.psu$/i.test(file.name))) throw new Error("Tutti i file selezionati devono essere PSU.");
+        const inputs = await Promise.all(selected.map(async file => ({
+          name: file.name,
+          bytes: await file.arrayBuffer()
+        })));
+        const result = buildPs2CardFromPsuFiles(inputs);
+        downloadBlob(new Blob([result.bytes], { type: "application/octet-stream" }), result.name);
+        status.textContent = result.report.saves.length + " salvataggio/i PSU importato/i nella memory card PS2. " +
+          result.report.usedClusters + " cluster usati; verifica round-trip superata.";
+      });
       addButton("PS2: estrai salvataggi da memory card RAW", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
