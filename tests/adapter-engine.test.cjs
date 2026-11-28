@@ -487,10 +487,10 @@ function writeBe32(bytes, offset, value) {
   bytes[offset] = value >>> 24; bytes[offset + 1] = value >>> 16;
   bytes[offset + 2] = value >>> 8; bytes[offset + 3] = value;
 }
-function makeGta5Payload(schemaByte = 0x5a) {
+function makeGta5Payload(schemaByte = 0x5a, psoVersion = 0x00010000) {
   const b = new Uint8Array(96);
   b.set(Buffer.from("PSIN", "ascii"), 0);
-  writeBe32(b, 4, 0x00010000);
+  writeBe32(b, 4, psoVersion);
   b.set(Buffer.from("PSCH", "ascii"), 16);
   writeBe32(b, 20, 16);
   b.fill(schemaByte, 24, 32);
@@ -546,6 +546,19 @@ test("GTA V PS3 and PS4 save crypto decrypts, validates CHKS and re-encrypts", a
   assert.equal(ps4Info.checksum.valid, true);
   const ps4Dec = A.decryptGta5Save(ps4Bytes);
   assert.deepEqual(new Uint8Array(await ps4Dec.blob.arrayBuffer()), ps4Plain);
+});
+
+test("GTA V recognizes multiple PSO revisions without a fixed game-patch assumption", async () => {
+  for (const psoVersion of [0x00010000, 0x00010001, 0x00020000, 0x00030002]) {
+    const plain = makeGta5Payload(0x5a, psoVersion);
+    const encrypted = new Uint8Array(await A.encryptGta5Save(plain).blob.arrayBuffer());
+    const info = A.inspectGta5Save(encrypted);
+    assert.equal(info.psoVersion, psoVersion);
+    assert.match(info.schemaFingerprint, /^[0-9a-f]{8}$/);
+    assert.equal(info.revision.gamePatch, null);
+    const decrypted = new Uint8Array(await A.decryptGta5Save(encrypted).blob.arrayBuffer());
+    assert.deepEqual(decrypted, plain);
+  }
 });
 
 test("GTA V PS3 to PS4 and PS4 to PS3 conversion requires identical PSO schema", async () => {
