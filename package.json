@@ -4,5 +4,6 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs"
-  }
+  },
+  "description": "Motore gratuito e locale per analisi e conversione controllata di salvataggi"
 }
