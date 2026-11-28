@@ -362,7 +362,7 @@
       name: ascii(buf, off + 0x40, off + 0x60)
     });
     function readDirectory(cluster) {
-      const chain = chainFor(cluster);
+      const chain = cluster === rootCluster && cluster < allocOffset ? [cluster] : chainFor(cluster);
       const bytes = new Uint8Array(chain.length * clusterSize);
       chain.forEach((c, i) => bytes.set(readCluster(c), i * clusterSize));
       const entries = [];
