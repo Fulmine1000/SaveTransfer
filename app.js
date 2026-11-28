@@ -5,6 +5,7 @@ let file=null;
 const platforms=['PlayStation 1','PlayStation 2','PlayStation 3','PlayStation 4','PlayStation 5','PSP','PS Vita','Xbox','Xbox 360','Xbox One','Xbox Series X|S','Nintendo NES','Super Nintendo','Nintendo 64','GameCube','Wii','Wii U','Nintendo Switch','Nintendo DS','Nintendo 3DS','PC / Windows','Linux','macOS','Steam Deck','Android','iOS','Altro / Non so'];
 const games=[
 ['Grand Theft Auto V','PS3 / PS4 / PS5 / Xbox / PC','unknown','Non verificato','I formati e i percorsi dipendono da edizione, piattaforma e versione.'],
+['LEGO Dimensions','PS3 (RPCS3) ↔ PS4 (shadPS4)','research','Adattatore sperimentale','Conversione specifica per versione 13; usare uno slot di prova e conservare i metadati di destinazione.'],
 ['Minecraft','Java / Bedrock · console · mobile','official','Percorso ufficiale da verificare','Mondi e progressi dipendono da edizione, account e servizi supportati.'],
 ['The Witcher 3: Wild Hunt','PC / PlayStation / Xbox / Switch','official','Percorso ufficiale da verificare','Cross-progression soggetta a versioni e account supportati.'],
 ['Cyberpunk 2077','PC / PlayStation / Xbox','official','Percorso ufficiale da verificare','Cross-progression soggetta a requisiti e versioni.'],
