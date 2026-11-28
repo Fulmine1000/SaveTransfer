@@ -72,6 +72,19 @@ test("PS2 memory card extracts directory files from 512-byte page image", () => 
   assert.equal(result.files[0].name, "BASLUS-12345/save.dat");
   assert.equal(Buffer.from(result.files[0].bytes).toString("ascii"), "HELLO");
 });
+test("PS2 memory card converts a save folder to PSU", () => {
+  const report = A.inspectPs2Card(makePs2Card(false));
+  assert.equal(report.psuSaves.length, 1);
+  const psu = A.buildPs2Psu(report.psuSaves[0]);
+  assert.equal(psu.length, 3072);
+  assert.equal(psu[0], 0x20);
+  assert.equal(psu[1], 0x80);
+  assert.equal(psu[512 + 0x40], 0x2e);
+  assert.equal(psu[1024 + 0x40], 0x2e);
+  assert.equal(psu[2048 + 0x40], 0x73);
+  assert.equal(Buffer.from(psu.slice(2560)).every(x => x === 0), true);
+});
+
 test("PS2 memory card extracts from 528-byte page dump with spare area", () => {
   const result = A.inspectPs2Card(makePs2Card(true));
   assert.equal(result.format, "PS2 raw dump con spare/ECC area");
