@@ -300,7 +300,7 @@
         status.textContent = result.outputs.length + " salvataggio/i estratto/i in formato MCS. " + result.report.freeBlocks + " blocchi liberi rilevati.";
       });
       addButton("PS1: crea memory card MCR da MCS", async () => {
-        const f = fileInput.files && fileInput.files[0];
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
         if (!/\.mcs$/i.test(f.name)) throw new Error("Seleziona un singolo file .mcs.");
         const result = buildMcrFromMcs(await f.arrayBuffer());
@@ -308,7 +308,7 @@
         status.textContent = "Memory card MCR creata e verificata internamente. Salvataggio: " + result.report.saves[0].name + ".";
       });
       addButton("GameCube: prepara GCI per Dolphin", async () => {
-        const f = fileInput.files && fileInput.files[0];
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
         const result = prepareDolphinGci(await f.arrayBuffer(), f.name);
         downloadBlob(result.blob, result.name);
@@ -316,7 +316,7 @@
       });
       panel.appendChild(area);
       const refresh = () => {
-        const f = fileInput.files && fileInput.files[0];
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         for (const button of buttons.querySelectorAll("button")) button.disabled = !f;
         status.textContent = f ? "File selezionato: " + f.name + ". Scegli un adattatore compatibile." : "Seleziona un file per attivare gli adattatori.";
       };
