@@ -580,6 +580,22 @@ test("GTA V parses PMAP and PSCH tables without mislabeling the PSIN pointer as 
   }
 });
 
+test("GTA V mapping analyzer compares PMAP blocks and PSCH offsets without claiming conversion", async () => {
+  const payload = makeGta5Payload();
+  const ps3 = new Uint8Array(await A.encryptGta5Save(payload).blob.arrayBuffer());
+  const ps4 = new Uint8Array(await A.encryptGta5Save(makeGta5Ps4Plain(payload)).blob.arrayBuffer());
+  const report = A.analyzeGta5Mapping(ps3, ps4);
+  assert.equal(report.sourcePlatform, "PS3");
+  assert.equal(report.targetPlatform, "PS4");
+  assert.equal(report.pmap.sameSize, 1);
+  assert.equal(report.pmap.byteIdentical, 1);
+  assert.equal(report.schema.commonHashes, 1);
+  assert.equal(report.schema.sameOffsets, 1);
+  assert.equal(report.conversionReady, false);
+  assert.match(report.warning, /diagnostico soltanto/);
+  assert.throws(() => A.analyzeGta5Mapping(ps3, ps3), /salvataggio PS3 e uno PS4/);
+});
+
 test("GTA V cross-generation conversion fails closed until a real mapper exists", async () => {
   const payload = makeGta5Payload();
   const ps3 = new Uint8Array(await A.encryptGta5Save(payload).blob.arrayBuffer());
