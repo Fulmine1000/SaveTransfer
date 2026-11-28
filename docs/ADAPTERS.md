@@ -8,10 +8,12 @@ Questo documento distingue la conversione di contenitori dalla conversione del f
 - Verifica l'immagine raw da 131072 byte, firma MC e checksum XOR dell'header.
 - Legge le 15 directory entry e verifica checksum, dimensione, stati e catena dei blocchi.
 - Estrae ogni salvataggio attivo in un file MCS (directory frame da 128 byte + blocchi originali).
-- Ricostruisce una memory card raw MCR da un singolo MCS, riallocando i blocchi e rigenerando directory entry e checksum.
+- Ricostruisce una memory card raw MCR da un singolo MCS o da più MCS (fino alla capacità della scheda), riallocando i blocchi e rigenerando directory entry e checksum.
 - Riconosce i contenitori comuni VGS `.mem` (header 64 byte), PSV/PSX (256 byte) e DexDrive `.gme` (header 0xF40), estraendo la memory card raw prima della lettura.
 - Verifica nuovamente la memory card generata e consente il download.
 - Non modifica il contenuto proprietario del singolo salvataggio e non converte un salvataggio PS1 nel formato di un altro gioco o di un'altra console.
+
+- Importazione combinata di più file MCS in una singola memory card MCR: verifica ogni directory entry, rifiuta nomi duplicati e controlla che il totale non superi i 15 blocchi disponibili; verifica poi la memory card completa.
 
 ### Nintendo GameCube — GCI verso Dolphin GCI Folder
 - Controlla l'estensione, la dimensione (64 byte di header + blocchi interi da 8192 byte), Game ID, Maker ID e regione.
