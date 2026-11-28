@@ -265,7 +265,7 @@ test("PARAM.SFO rejects invalid table offsets and signatures", () => {
 test("combines multiple MCS saves into one PS1 memory card and extracts them intact", () => {
   const first = makeMcs(1);
   const second = makeMcs(2);
-  second[10] = 0x42; // distinct internal filename, checksum must be regenerated
+  second[10] = 0x43; // distinct internal filename, checksum must be regenerated
   checksum(second.subarray(0, 128));
   const result = A.buildMcrFromMcsFiles([first, second]);
   assert.equal(result.report.valid, true);
