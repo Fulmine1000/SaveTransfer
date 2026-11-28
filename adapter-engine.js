@@ -193,6 +193,77 @@
     return { bytes: card, name: safeName(name) + ".mcr", report: check };
   }
 
+
+  function buildMcrFromMcsFiles(inputs) {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 15) {
+      throw new Error("Seleziona da 1 a 15 file MCS.");
+    }
+    const saves = inputs.map((input, index) => {
+      const mcs = bytesOf(input);
+      if (mcs.length < FRAME_SIZE + BLOCK_SIZE) throw new Error("MCS " + (index + 1) + " troppo piccolo.");
+      const entry = mcs.slice(0, FRAME_SIZE);
+      if (!checksumFrame(entry)) throw new Error("Checksum MCS non valido nel file " + (index + 1) + ".");
+      const size = readU32(entry, 4);
+      if (!size || size % BLOCK_SIZE || size > 15 * BLOCK_SIZE ||
+          mcs.length !== FRAME_SIZE + size) {
+        throw new Error("Dimensione MCS non valida nel file " + (index + 1) + ".");
+      }
+      const name = ascii(entry, 10, 31);
+      if (!name) throw new Error("Nome salvataggio mancante nel file MCS " + (index + 1) + ".");
+      return { entry, data: mcs.slice(FRAME_SIZE), size, blocks: size / BLOCK_SIZE, name };
+    });
+    const totalBlocks = saves.reduce((n, save) => n + save.blocks, 0);
+    if (totalBlocks > 15) throw new Error("I salvataggi richiedono " + totalBlocks + " blocchi: una memory card PS1 ne contiene al massimo 15.");
+    const names = new Set();
+    for (const save of saves) {
+      if (names.has(save.name)) throw new Error("Due file MCS hanno lo stesso nome interno: " + save.name);
+      names.add(save.name);
+    }
+    const card = new Uint8Array(CARD_SIZE);
+    card.fill(0xff);
+    card.fill(0, 0, 128);
+    card[0] = 0x4d; card[1] = 0x43; setChecksum(card.subarray(0, 128));
+    for (let i = 0; i < 15; i++) {
+      const dir = card.subarray(128 + i * FRAME_SIZE, 128 + (i + 1) * FRAME_SIZE);
+      dir.fill(0); dir[0] = 0xa0; writeU16(dir, 8, 0xffff); setChecksum(dir);
+    }
+    let blockCursor = 0;
+    for (const save of saves) {
+      const firstBlock = blockCursor;
+      const first = save.entry.slice();
+      first[0] = 0x51;
+      writeU32(first, 4, save.size);
+      writeU16(first, 8, save.blocks === 1 ? 0xffff : firstBlock + 1);
+      setChecksum(first);
+      card.set(first, 128 + firstBlock * FRAME_SIZE);
+      for (let n = 1; n < save.blocks; n++) {
+        const index = firstBlock + n;
+        const dir = card.subarray(128 + index * FRAME_SIZE, 128 + (index + 1) * FRAME_SIZE);
+        dir.fill(0);
+        dir[0] = n === save.blocks - 1 ? 0x53 : 0x52;
+        writeU16(dir, 8, n === save.blocks - 1 ? 0xffff : index + 1);
+        setChecksum(dir);
+      }
+      for (let n = 0; n < save.blocks; n++) {
+        const src = n * BLOCK_SIZE;
+        const dst = (firstBlock + n + 1) * BLOCK_SIZE;
+        card.set(save.data.subarray(src, src + BLOCK_SIZE), dst);
+      }
+      save.firstBlock = firstBlock;
+      blockCursor += save.blocks;
+    }
+    const report = validatePs1Card(card);
+    if (!report.valid || report.saves.length !== saves.length || report.saves.some(s => !s.valid)) {
+      throw new Error("Verifica interna della memory card multi-salvataggio non riuscita.");
+    }
+    return {
+      bytes: card,
+      name: "SaveTransfer-PS1-MultiSave.mcr",
+      report,
+      saves: report.saves.map(s => ({ name: s.name, blocks: s.blocks.length }))
+    };
+  }
+
   function crc32(bytes) {
     let c = 0xffffffff;
     for (const byte of bytes) {
@@ -668,6 +739,7 @@
     unwrapPs1Card,
     extractMcsFiles,
     buildMcrFromMcs,
+    buildMcrFromMcsFiles,
     detectGci,
     prepareDolphinGci,
     inspectDolphinRaw,
