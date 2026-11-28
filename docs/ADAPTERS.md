@@ -20,8 +20,15 @@ Questo documento distingue la conversione di contenitori dalla conversione del f
 - Memory card Dolphin RAW/GCP: legge header, copie directory e BAT, controlla checksum e contatore blocchi liberi, risolve la catena BAT di ogni salvataggio ed esporta i singoli GCI nel relativo percorso regionale `REGION/Card A/`.
 - Il pacchetto è una preparazione del contenitore per Dolphin, non una conversione tra console.
 
+### PlayStation 2 — memory card `.ps2` RAW e contenitori PSU
+- Legge immagini standard con area dati da 512 byte/pagina e dump con spare area da 528 byte/pagina; estrae l'area dati, senza correggere ECC né rimappare bad block.
+- Verifica superblock, geometria, tipo scheda, tabella bad-block, FAT a doppia indirezione, directory e catene.
+- Esporta i file mantenendo la struttura delle cartelle in ZIP.
+- Converte le cartelle di salvataggio in contenitori `.psu` EMS/uLaunchELF, preservando directory entry, permessi e timestamp; il padding dei dati viene rigenerato a 1024 byte.
+- Non converte i dati interni dei giochi PS2 verso un'altra console.
+
 ## Non implementati
 La conversione dei dati interni di gioco fra piattaforme resta non implementata per PS1/PS2, PS3, PS4, PS5, PSP, PS Vita, Xbox, Xbox 360, Xbox One, Xbox Series, Switch, Wii, Wii U, DS, 3DS, PC e mobile. Per PS2 è disponibile soltanto l'estrazione dei file dalla memory card RAW. I file possono ancora essere analizzati genericamente, ma non viene prodotto un falso output convertito.
 
 ## Test
-Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), l'apertura dei contenitori VGS/PSV/GME, il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
+Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), l'apertura dei contenitori VGS/PSV/GME, l'estrazione PS2 da fixture sintetiche con e senza spare area e la conversione PSU, il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
