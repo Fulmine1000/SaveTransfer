@@ -249,6 +249,131 @@
     };
   }
 
+  const readBE16 = (b, o) => (b[o] << 8) | b[o + 1];
+  const writeBE16 = (b, o, v) => { b[o] = (v >>> 8) & 255; b[o + 1] = v & 255; };
+  const signed16 = n => n & 0x8000 ? n - 0x10000 : n;
+
+  function gcChecksum(bytes, start, end) {
+    let sum = 0, inverse = 0;
+    for (let i = start; i < end; i += 2) {
+      const word = (bytes[i] << 8) | bytes[i + 1];
+      sum = (sum + word) & 0xffff;
+      inverse = (inverse + (word ^ 0xffff)) & 0xffff;
+    }
+    if (sum === 0xffff) sum = 0;
+    if (inverse === 0xffff) inverse = 0;
+    return [sum, inverse];
+  }
+
+  function gcChecksumValid(bytes, start, end, checksumOffset) {
+    const [sum, inverse] = gcChecksum(bytes, start, end);
+    return readBE16(bytes, checksumOffset) === sum &&
+      readBE16(bytes, checksumOffset + 2) === inverse;
+  }
+
+  function gcActiveBlock(card, offset, checksumStart, checksumEnd, checksumOffset, counterOffset) {
+    const first = card.subarray(offset, offset + BLOCK_SIZE);
+    const second = card.subarray(offset + BLOCK_SIZE, offset + BLOCK_SIZE * 2);
+    const valid0 = gcChecksumValid(first, checksumStart, checksumEnd, checksumOffset);
+    const valid1 = gcChecksumValid(second, checksumStart, checksumEnd, checksumOffset);
+    if (!valid0 && !valid1) throw new Error("Entrambe le copie di directory/BAT hanno checksum non validi.");
+    if (valid0 && !valid1) return first;
+    if (!valid0 && valid1) return second;
+    return signed16(readBE16(first, counterOffset)) >= signed16(readBE16(second, counterOffset)) ? first : second;
+  }
+
+  function inspectDolphinRaw(input) {
+    const b = bytesOf(input);
+    const sizes = new Map([[0x80000, 4], [0x100000, 8], [0x200000, 16], [0x400000, 32], [0x800000, 64], [0x1000000, 128]]);
+    const mbits = sizes.get(b.length);
+    if (!mbits) throw new Error("Dimensione RAW non valida: Dolphin usa memory card da 59, 123, 251, 507, 1019 o 2043 blocchi liberi.");
+    if (readBE16(b, 0x22) !== mbits) throw new Error("La dimensione dichiarata nell'header non corrisponde al file.");
+    if (!gcChecksumValid(b.subarray(0, BLOCK_SIZE), 0, 0x1fc, 0x1fc)) throw new Error("Checksum dell'header GameCube non valido.");
+
+    const totalBlocks = mbits * 16;
+    const userBlocks = totalBlocks - 5;
+    const directory = gcActiveBlock(b, BLOCK_SIZE, 0, 0x1ffc, 0x1ffc, 0x1ffa);
+    const bat = gcActiveBlock(b, BLOCK_SIZE * 3, 4, BLOCK_SIZE, 0, 4);
+
+    const freeBlocks = readBE16(bat, 6);
+    let usedBlocks = 0;
+    for (let i = 0; i < userBlocks; i++) {
+      if (readBE16(bat, 10 + i * 2) !== 0) usedBlocks++;
+    }
+    if (freeBlocks !== userBlocks - usedBlocks) throw new Error("Il contatore dei blocchi liberi non coincide con la BAT.");
+
+    const saves = [];
+    const occupied = new Set();
+    for (let i = 0; i < 127; i++) {
+      const off = i * 64;
+      const e = directory.subarray(off, off + 64);
+      if (e[0] === 0xff && e[1] === 0xff && e[2] === 0xff && e[3] === 0xff) continue;
+      const gameId = String.fromCharCode(...e.slice(0, 4));
+      const maker = String.fromCharCode(...e.slice(4, 6));
+      const fileName = ascii(e, 8, 40);
+      const firstBlock = readBE16(e, 0x36);
+      const blockCount = readBE16(e, 0x38);
+      if (!/^[A-Za-z0-9]{4}$/.test(gameId) || !/^[A-Za-z0-9]{2}$/.test(maker) ||
+          firstBlock < 5 || firstBlock >= totalBlocks || blockCount < 1 || blockCount > userBlocks) {
+        throw new Error("Directory entry " + i + " non valida: ID, primo blocco o numero blocchi fuori intervallo.");
+      }
+      const chain = [];
+      let current = firstBlock;
+      for (let n = 0; n < blockCount; n++) {
+        if (current < 5 || current >= totalBlocks || chain.includes(current) || occupied.has(current)) {
+          throw new Error("Catena BAT non valida o blocco condiviso tra salvataggi.");
+        }
+        chain.push(current);
+        const next = readBE16(bat, 10 + (current - 5) * 2);
+        if (n === blockCount - 1) {
+          if (next !== 0xffff) throw new Error("La catena BAT non termina nel punto dichiarato dalla directory.");
+        } else {
+          if (next < 5 || next >= totalBlocks) throw new Error("Puntatore BAT fuori intervallo.");
+          current = next;
+        }
+      }
+      chain.forEach(x => occupied.add(x));
+      const region = ({ E: "USA", P: "EUR", J: "JAP" })[gameId[3]] || null;
+      saves.push({ index: i, gameId, maker, fileName, firstBlock, blockCount, chain, region });
+    }
+    return {
+      valid: true, mbits, totalBlocks, userBlocks, freeBlocks, saves,
+      directoryCounter: readBE16(directory, 0x1ffa),
+      batCounter: readBE16(bat, 4),
+      _directory: directory, _bat: bat, _card: b
+    };
+  }
+
+  function prepareDolphinRaw(input) {
+    const report = inspectDolphinRaw(input);
+    if (!report.saves.length) throw new Error("La memory card RAW non contiene salvataggi attivi.");
+    const files = [];
+    const skipped = [];
+    for (const save of report.saves) {
+      if (!save.region) { skipped.push(save.gameId); continue; }
+      const gci = new Uint8Array(64 + save.blockCount * BLOCK_SIZE);
+      gci.set(report._directory.slice(save.index * 64, save.index * 64 + 64), 0);
+      let pos = 64;
+      for (const block of save.chain) {
+        const start = block * BLOCK_SIZE;
+        gci.set(report._card.subarray(start, start + BLOCK_SIZE), pos);
+        pos += BLOCK_SIZE;
+      }
+      const filename = safeName(save.maker + "-" + save.gameId + "-" + (save.fileName || "SAVE")) + ".gci";
+      files.push({ name: save.region + "/Card A/" + filename, bytes: gci });
+    }
+    if (!files.length) throw new Error("Nessun salvataggio ha un Game ID con regione riconosciuta.");
+    const info = new TextEncoder().encode(
+      "SaveTransfer - Esportazione memory card GameCube RAW\n" +
+      "Formato: GCI Folder per Dolphin\nBlocchi totali: " + report.totalBlocks +
+      "\nBlocchi liberi: " + report.freeBlocks + "\nSalvataggi esportati: " + files.length +
+      "\nSalvataggi saltati per regione sconosciuta: " + skipped.length +
+      "\n\nOgni file GCI conserva header e blocchi dati originali.\n"
+    );
+    files.push({ name: "SaveTransfer-INFO.txt", bytes: info });
+    return { blob: makeZip(files), name: "GameCube-RAW-esportazione-GCI.zip", report, exported: files.length, skipped };
+  }
+
   function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -264,6 +389,8 @@
     buildMcrFromMcs,
     detectGci,
     prepareDolphinGci,
+    inspectDolphinRaw,
+    prepareDolphinRaw,
     makeZip,
     downloadBlob
   };
@@ -311,6 +438,14 @@
         const result = buildMcrFromMcs(await f.arrayBuffer());
         downloadBlob(new Blob([result.bytes], { type: "application/octet-stream" }), result.name);
         status.textContent = "Memory card MCR creata e verificata internamente. Salvataggio: " + result.report.saves[0].name + ".";
+      });
+      addButton("GameCube: estrai salvataggi da RAW/GCP", async () => {
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
+        if (!f) throw new Error("Seleziona prima un file.");
+        if (!/\.(raw|gcp)$/i.test(f.name)) throw new Error("Seleziona una memory card GameCube .raw o .gcp.");
+        const result = prepareDolphinRaw(await f.arrayBuffer());
+        downloadBlob(result.blob, result.name);
+        status.textContent = result.exported + " GCI esportati da una memory card da " + result.report.mbits + " Mbit. " + result.skipped.length + " saltati per regione sconosciuta.";
       });
       addButton("GameCube: prepara GCI per Dolphin", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
