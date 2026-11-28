@@ -1520,6 +1520,54 @@
       warning: "La cifratura interna GTA V è stata verificata. La firma/account della cartella PS3 PARAM.PFD o il contenitore PS4 restano separati."
     };
   }
+  function analyzeGta5Mapping(sourceInput, targetInput) {
+    const source = gta5DecodeSave(sourceInput);
+    const target = gta5DecodeSave(targetInput);
+    if (source.platform === target.platform) throw new Error("Per analizzare la mappatura seleziona un salvataggio PS3 e uno PS4.");
+    const sourceEntries = new Map(source.schema.pmapEntries.map(entry => [entry.hash, entry]));
+    const targetEntries = new Map(target.schema.pmapEntries.map(entry => [entry.hash, entry]));
+    const matches = [];
+    for (const [hash, from] of sourceEntries) {
+      const to = targetEntries.get(hash);
+      if (!to) {
+        matches.push({ hash, status: "source-only", sourceOffset: from.offset, sourceLength: from.length, targetOffset: null, targetLength: 0 });
+        continue;
+      }
+      const a = source.bytes.subarray(source.payloadOffset + from.offset, source.payloadOffset + from.offset + from.length);
+      const b = target.bytes.subarray(target.payloadOffset + to.offset, target.payloadOffset + to.offset + to.length);
+      let prefix = 0;
+      while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+      let suffix = 0;
+      while (suffix < a.length - prefix && suffix < b.length - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++;
+      matches.push({ hash, status: from.length === to.length ? "same-size" : "different-size",
+        sourceOffset: from.offset, sourceLength: from.length, targetOffset: to.offset, targetLength: to.length,
+        byteIdentical: from.length === to.length && prefix === a.length,
+        commonPrefixBytes: prefix, commonSuffixBytes: suffix });
+    }
+    for (const [hash, to] of targetEntries) if (!sourceEntries.has(hash))
+      matches.push({ hash, status: "target-only", sourceOffset: null, sourceLength: 0, targetOffset: to.offset, targetLength: to.length });
+    const sourceSchema = new Map(source.schema.schemaEntries.map(entry => [entry.hash, entry.offset]));
+    const targetSchema = new Map(target.schema.schemaEntries.map(entry => [entry.hash, entry.offset]));
+    const schemaMatches = [];
+    for (const [hash, offset] of sourceSchema) if (targetSchema.has(hash))
+      schemaMatches.push({ hash, sourceOffset: offset, targetOffset: targetSchema.get(hash), sameOffset: offset === targetSchema.get(hash) });
+    return {
+      valid: true, sourcePlatform: source.platform, targetPlatform: target.platform,
+      sourcePmapVersion: source.schema.pmapVersion, targetPmapVersion: target.schema.pmapVersion,
+      sourceSchemaEntries: source.schema.schemaEntryCount, targetSchemaEntries: target.schema.schemaEntryCount,
+      pmap: {
+        sourceOnly: matches.filter(x => x.status === "source-only").length,
+        targetOnly: matches.filter(x => x.status === "target-only").length,
+        sameSize: matches.filter(x => x.status === "same-size").length,
+        differentSize: matches.filter(x => x.status === "different-size").length,
+        byteIdentical: matches.filter(x => x.byteIdentical).length, entries: matches
+      },
+      schema: { commonHashes: schemaMatches.length, sameOffsets: schemaMatches.filter(x => x.sameOffset).length, entries: schemaMatches },
+      conversionReady: false,
+      warning: "Confronto strutturale e diagnostico soltanto: hash e dimensioni non dimostrano equivalenza semantica. Nessun campo di progressione viene trasferito e non viene prodotto un salvataggio convertito."
+    };
+  }
+
   function decryptGta5Save(input) {
     const decoded = gta5DecodeSave(input);
     const name = decoded.platform === "PS3" ? "RAGE.SAV.dec" : "SGTA50000.dec";
@@ -1574,6 +1622,7 @@
     gta5AesEcb,
     gta5Joaat,
     inspectGta5Save,
+    analyzeGta5Mapping,
     decryptGta5Save,
     encryptGta5Save,
     convertGta5Save,
