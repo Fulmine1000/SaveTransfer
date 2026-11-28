@@ -561,23 +561,11 @@ test("GTA V recognizes multiple PSO revisions without a fixed game-patch assumpt
   }
 });
 
-test("GTA V PS3 to PS4 and PS4 to PS3 conversion requires identical PSO schema", async () => {
+test("GTA V cross-generation conversion fails closed until a real mapper exists", async () => {
   const payload = makeGta5Payload();
   const ps3 = new Uint8Array(await A.encryptGta5Save(payload).blob.arrayBuffer());
   const ps4Template = new Uint8Array(await A.encryptGta5Save(makeGta5Ps4Plain(payload)).blob.arrayBuffer());
-  const forward = A.convertGta5Save(ps3, ps4Template);
-  assert.equal(forward.report.source, "PS3");
-  assert.equal(forward.report.target, "PS4");
-  const forwardBytes = new Uint8Array(await forward.blob.arrayBuffer());
-  assert.equal(A.inspectGta5Save(forwardBytes).platform, "PS4");
-
-  const reverse = A.convertGta5Save(forwardBytes, ps3);
-  assert.equal(reverse.report.source, "PS4");
-  assert.equal(reverse.report.target, "PS3");
-  const reverseBytes = new Uint8Array(await reverse.blob.arrayBuffer());
-  assert.equal(A.inspectGta5Save(reverseBytes).platform, "PS3");
-  assert.deepEqual(new Uint8Array(await A.decryptGta5Save(reverseBytes).blob.arrayBuffer()), payload);
-
+  assert.throws(() => A.convertGta5Save(ps3, ps4Template), /mappatura verificata/);
   const incompatible = new Uint8Array(await A.encryptGta5Save(makeGta5Ps4Plain(makeGta5Payload(0x33))).blob.arrayBuffer());
-  assert.throws(() => A.convertGta5Save(ps3, incompatible), /schema PSO\/PSCH/);
+  assert.throws(() => A.convertGta5Save(ps3, incompatible), /mappatura verificata/);
 });
