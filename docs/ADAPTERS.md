@@ -55,3 +55,24 @@ Eseguire `npm test` con Node.js 20 o superiore. I test coprono anche PARAM.SFO s
 - Le opzioni raw non vengono trasferite. I DLC vengono convertiti solo se inclusi nella cartella sorgente.
 
 **Limiti:** non è supportata la conversione di altri giochi, revisioni diverse dalla 13, né dei pacchetti PS4 retail cifrati. Il test di round-trip usa una fixture sintetica e non sostituisce ancora una prova con salvataggi reali di entrambe le piattaforme. Non dichiarare l'adattatore pronto per console retail o per l'uso senza backup.
+
+
+## Grand Theft Auto V — PS3 / PS4 (sperimentale)
+
+**Implementato:** motore indipendente per il livello interno del salvataggio GTA V.
+- PS3 `RAGE.SAV`: riconoscimento del payload PSO, AES-256-ECB, checksum Jenkins `CHKS`.
+- PS4 `SGTA50000`: controllo header versione 1 e hash del titolo, payload a partire da `0x114`, AES-256-ECB e checksum `CHKS`.
+- Decifratura e ricifratura dei file interni, con verifica integrità prima di generare output.
+- Conversione PS3 ↔ PS4 con modello di destinazione: copia il payload soltanto se la versione PSO e l'intero blocco schema `PSCH` coincidono. In caso contrario si interrompe con un errore esplicito.
+
+**Non implementato:** traduzione tra schemi PSO/PSCH differenti, aggiornamento di `PARAM.PFD`, re-signing dell'account PS3, confezionamento del contenitore PS4 e migrazione GTA Online. Il file PS4 deve provenire da un export già reso accessibile dallo strumento usato sulla console. Il file risultante va inserito in uno slot già creato dal gioco e poi gestito con gli strumenti legittimi di backup/import della piattaforma. Non è stato eseguito un collaudo con salvataggi reali o hardware; i test automatici usano fixture sintetiche.
+
+Il riferimento di sviluppo PS3 è l'edizione europea BLES01807 versione 1.27. Le differenze di versione non vengono ignorate: se il blocco PSCH non è identico, la conversione viene bloccata.
+
+### Altri giochi PS3 / PS4 in ricerca
+
+- **L.A. Noire** — nessun adattatore SaveTransfer pronto.
+- **Diablo III** — nessun adattatore SaveTransfer pronto.
+- **Alien: Isolation** — nessun adattatore SaveTransfer pronto.
+
+Questi titoli sono stati selezionati perché esistono riferimenti pubblici a strumenti di analisi/decrittazione o checksum per le due generazioni; non significa che la conversione del contenuto di gioco sia già disponibile.
