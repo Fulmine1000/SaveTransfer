@@ -38,7 +38,7 @@ test("unwraps common PS1 card containers MEM, PSV/PSX and GME", () => {
   const cases = [
     { size: 64, magic: "VgsM", name: "card.mem", offset: 64, container: "Connectix VGS MEM" },
     { size: 256, magic: "PSV", name: "card.psx", offset: 256, container: "PlayStation Magazine PSV/PSX" },
-    { size: 0x0f40, magic: "123-456-STD\\0", name: "card.gme", offset: 0x0f40, container: "InterAct DexDrive GME" }
+    { size: 0x0f40, magic: "123-456-STD\0", name: "card.gme", offset: 0x0f40, container: "InterAct DexDrive GME" }
   ];
   for (const item of cases) {
     const wrapped = new Uint8Array(item.size + raw.length);
