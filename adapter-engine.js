@@ -937,7 +937,7 @@
       addButton("PS1: combina più MCS in una memory card", async () => {
         const selected = fileInput.files ? Array.from(fileInput.files) : [];
         if (selected.length < 2) throw new Error("Seleziona almeno due file MCS insieme.");
-        if (selected.some(file => !/\\.mcs$/i.test(file.name))) throw new Error("Tutti i file selezionati devono essere MCS.");
+        if (selected.some(file => !/\.mcs$/i.test(file.name))) throw new Error("Tutti i file selezionati devono essere MCS.");
         const inputs = await Promise.all(selected.map(file => file.arrayBuffer()));
         const result = buildMcrFromMcsFiles(inputs);
         downloadBlob(new Blob([result.bytes], { type: "application/octet-stream" }), result.name);
