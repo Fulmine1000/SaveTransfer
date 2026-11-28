@@ -42,7 +42,9 @@ Confrontando gli hash dei 41 record:
 - 2 hash compaiono solo nel campione PS3: `cc9130ba`, `4ffd5151`.
 - 2 hash compaiono solo nel campione PS4: `77714c97`, `77714d97`.
 
-La corrispondenza dell'hash **non implica** che il contenuto possa essere copiato senza trasformazione. Alcuni esempi:
+La corrispondenza dell'hash **non implica** che il contenuto possa essere copiato senza trasformazione. Anche la tabella PSCH contiene 417 voci PS3 e 434 PS4: nei due campioni sono stati trovati 41 hash PSCH comuni, ma nessuna delle 41 coppie ha lo stesso offset. Gli altri hash/offset sono specifici dei rispettivi campioni/build. Questo conferma che non è sicuro usare offset assoluti o un unico delta globale.
+
+Alcuni esempi di dimensioni PMAP:
 
 | Hash PMAP | Lunghezza PS3 | Lunghezza PS4 |
 |---|---:|---:|
