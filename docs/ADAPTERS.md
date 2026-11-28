@@ -9,6 +9,7 @@ Questo documento distingue la conversione di contenitori dalla conversione del f
 - Legge le 15 directory entry e verifica checksum, dimensione, stati e catena dei blocchi.
 - Estrae ogni salvataggio attivo in un file MCS (directory frame da 128 byte + blocchi originali).
 - Ricostruisce una memory card raw MCR da un singolo MCS, riallocando i blocchi e rigenerando directory entry e checksum.
+- Riconosce i contenitori comuni VGS `.mem` (header 64 byte), PSV/PSX (256 byte) e DexDrive `.gme` (header 0xF40), estraendo la memory card raw prima della lettura.
 - Verifica nuovamente la memory card generata e consente il download.
 - Non modifica il contenuto proprietario del singolo salvataggio e non converte un salvataggio PS1 nel formato di un altro gioco o di un'altra console.
 
@@ -23,4 +24,4 @@ Questo documento distingue la conversione di contenitori dalla conversione del f
 PS2, PS3, PS4, PS5, PSP, PS Vita, Xbox, Xbox 360, Xbox One, Xbox Series, Switch, Wii, Wii U, DS, 3DS, PC e mobile restano non supportati come conversioni automatiche in questo ramo. I file possono ancora essere analizzati genericamente, ma non viene prodotto un falso output convertito.
 
 ## Test
-Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
+Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), l'apertura dei contenitori VGS/PSV/GME, il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
