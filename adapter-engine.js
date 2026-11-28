@@ -1211,6 +1211,303 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
+
+  // GTA V: inner save encryption (PS3 RAGE.SAV / PS4 SGTA50000).
+  // Implementazione indipendente AES-256-ECB + Jenkins/CHKS.
+  const GTAV_AES_KEY = Uint8Array.from([
+    0x16,0x85,0xff,0xa3,0x8d,0x01,0x0f,0x0d,0xfe,0x66,0x1c,0xf9,0xb5,0x57,0x2c,0x50,
+    0x0d,0x80,0x26,0x48,0xdb,0x37,0xb9,0xed,0x0f,0x48,0xc5,0x73,0x42,0xc0,0x22,0xf5
+  ]);
+  const gtavXtime = x => ((x << 1) ^ ((x & 0x80) ? 0x11b : 0)) & 255;
+  function gtavGfMul(a, b) {
+    let out = 0;
+    while (b) { if (b & 1) out ^= a; a = gtavXtime(a); b >>>= 1; }
+    return out;
+  }
+  function gtavGfPow(a, n) {
+    let out = 1;
+    while (n) { if (n & 1) out = gtavGfMul(out, a); a = gtavGfMul(a, a); n >>>= 1; }
+    return out;
+  }
+  const gtavRot8 = (x, n) => ((x << n) | (x >>> (8 - n))) & 255;
+  const GTAV_SBOX = new Uint8Array(256), GTAV_INV_SBOX = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    const inv = i === 0 ? 0 : gtavGfPow(i, 254);
+    const v = inv ^ gtavRot8(inv, 1) ^ gtavRot8(inv, 2) ^ gtavRot8(inv, 3) ^ gtavRot8(inv, 4) ^ 0x63;
+    GTAV_SBOX[i] = v;
+    GTAV_INV_SBOX[v] = i;
+  }
+  function gtavExpandKey(keyInput) {
+    const key = bytesOf(keyInput);
+    if (key.length !== 32) throw new Error("La chiave AES-256 deve contenere 32 byte.");
+    const out = new Uint8Array(240);
+    out.set(key);
+    let generated = 32, rcon = 1;
+    const temp = new Uint8Array(4);
+    while (generated < out.length) {
+      temp.set(out.subarray(generated - 4, generated));
+      if (generated % 32 === 0) {
+        const first = temp[0];
+        temp[0] = GTAV_SBOX[temp[1]] ^ rcon;
+        temp[1] = GTAV_SBOX[temp[2]];
+        temp[2] = GTAV_SBOX[temp[3]];
+        temp[3] = GTAV_SBOX[first];
+        rcon = gtavXtime(rcon);
+      } else if (generated % 32 === 16) {
+        for (let i = 0; i < 4; i++) temp[i] = GTAV_SBOX[temp[i]];
+      }
+      for (let i = 0; i < 4; i++) {
+        out[generated] = out[generated - 32] ^ temp[i];
+        generated++;
+      }
+    }
+    return out;
+  }
+  function gtavAddRoundKey(state, keys, round) {
+    const start = round * 16;
+    for (let i = 0; i < 16; i++) state[i] ^= keys[start + i];
+  }
+  function gtavSubBytes(state, box) {
+    for (let i = 0; i < 16; i++) state[i] = box[state[i]];
+  }
+  function gtavShiftRows(state, inverse) {
+    const old = state.slice();
+    for (let row = 1; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const sourceCol = (col + (inverse ? 4 - row : row)) & 3;
+        state[row + 4 * col] = old[row + 4 * sourceCol];
+      }
+    }
+  }
+  function gtavMixColumns(state, inverse) {
+    for (let col = 0; col < 4; col++) {
+      const i = col * 4, a = state[i], b = state[i + 1], c = state[i + 2], d = state[i + 3];
+      if (!inverse) {
+        const all = a ^ b ^ c ^ d;
+        state[i] = a ^ all ^ gtavXtime(a ^ b);
+        state[i + 1] = b ^ all ^ gtavXtime(b ^ c);
+        state[i + 2] = c ^ all ^ gtavXtime(c ^ d);
+        state[i + 3] = d ^ all ^ gtavXtime(d ^ a);
+      } else {
+        state[i] = gtavGfMul(a,14) ^ gtavGfMul(b,11) ^ gtavGfMul(c,13) ^ gtavGfMul(d,9);
+        state[i + 1] = gtavGfMul(a,9) ^ gtavGfMul(b,14) ^ gtavGfMul(c,11) ^ gtavGfMul(d,13);
+        state[i + 2] = gtavGfMul(a,13) ^ gtavGfMul(b,9) ^ gtavGfMul(c,14) ^ gtavGfMul(d,11);
+        state[i + 3] = gtavGfMul(a,11) ^ gtavGfMul(b,13) ^ gtavGfMul(c,9) ^ gtavGfMul(d,14);
+      }
+    }
+  }
+  function gtavAesBlock(block, keys, encrypt) {
+    const state = bytesOf(block).slice();
+    if (state.length !== 16) throw new Error("Blocco AES non valido.");
+    if (encrypt) {
+      gtavAddRoundKey(state, keys, 0);
+      for (let round = 1; round < 14; round++) {
+        gtavSubBytes(state, GTAV_SBOX); gtavShiftRows(state, false);
+        gtavMixColumns(state, false); gtavAddRoundKey(state, keys, round);
+      }
+      gtavSubBytes(state, GTAV_SBOX); gtavShiftRows(state, false); gtavAddRoundKey(state, keys, 14);
+    } else {
+      gtavAddRoundKey(state, keys, 14);
+      for (let round = 13; round > 0; round--) {
+        gtavShiftRows(state, true); gtavSubBytes(state, GTAV_INV_SBOX);
+        gtavAddRoundKey(state, keys, round); gtavMixColumns(state, true);
+      }
+      gtavShiftRows(state, true); gtavSubBytes(state, GTAV_INV_SBOX); gtavAddRoundKey(state, keys, 0);
+    }
+    return state;
+  }
+  function gta5AesEcb(input, encrypt, key = GTAV_AES_KEY) {
+    const b = bytesOf(input);
+    if (!b.length || b.length % 16) throw new Error("Il payload GTA V deve avere una dimensione multipla di 16 byte.");
+    const keys = gtavExpandKey(key);
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i += 16) out.set(gtavAesBlock(b.subarray(i, i + 16), keys, !!encrypt), i);
+    return out;
+  }
+  const gtavReadBE = (b, o) => (((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0);
+  const gtavWriteBE = (b, o, v) => { b[o] = v >>> 24; b[o + 1] = v >>> 16; b[o + 2] = v >>> 8; b[o + 3] = v; };
+  function gta5Joaat(data, seed = 0) {
+    let hash = seed >>> 0;
+    for (const byte of bytesOf(data)) {
+      hash = (hash + (byte > 127 ? byte - 256 : byte)) >>> 0;
+      hash = (hash + (hash << 10)) >>> 0;
+      hash ^= hash >>> 6;
+    }
+    hash = (hash + (hash << 3)) >>> 0;
+    hash ^= hash >>> 11;
+    hash = (hash + (hash << 15)) >>> 0;
+    return hash >>> 0;
+  }
+  function gta5FindMagic(b, magic, start = 0) {
+    const sig = Array.from(magic, c => c.charCodeAt(0));
+    for (let i = start; i <= b.length - sig.length; i++) {
+      let ok = true;
+      for (let j = 0; j < sig.length; j++) if (b[i + j] !== sig[j]) { ok = false; break; }
+      if (ok) return i;
+    }
+    return -1;
+  }
+  function gta5ChecksumInfo(plain, payloadOffset) {
+    const b = bytesOf(plain);
+    const off = gta5FindMagic(b, "CHKS", payloadOffset);
+    if (off < 0 || off + 20 > b.length || gtavReadBE(b, off + 4) !== 0x14) {
+      throw new Error("Blocco CHKS GTA V assente o malformato.");
+    }
+    const length = gtavReadBE(b, off + 8);
+    const stored = gtavReadBE(b, off + 12);
+    const start = off - length + 20;
+    if (start !== payloadOffset || length < 20 || start + length > b.length) {
+      throw new Error("Intervallo del checksum CHKS non valido.");
+    }
+    const range = b.slice(start, start + length);
+    const relative = off - start;
+    range.fill(0, relative + 8, relative + 16);
+    const computed = gta5Joaat(range, 0x3fac7125);
+    return { offset: off, length, stored, computed, valid: stored === computed, start };
+  }
+  function gta5SchemaInfo(plain, payloadOffset) {
+    const b = bytesOf(plain);
+    if (String.fromCharCode(...b.subarray(payloadOffset, payloadOffset + 4)) !== "PSIN") {
+      throw new Error("Firma PSIN non trovata: il file non contiene un payload GTA V riconosciuto.");
+    }
+    const psch = gta5FindMagic(b, "PSCH", payloadOffset + 8);
+    const psig = gta5FindMagic(b, "PSIG", payloadOffset + 8);
+    if (psch < 0 || psig < 0 || psch + 8 > psig) throw new Error("Schema PSO GTA V incompleto: blocchi PSCH/PSIG mancanti.");
+    const schemaSize = gtavReadBE(b, psch + 4);
+    if (schemaSize < 8 || psch + schemaSize !== psig) throw new Error("Dimensione del blocco PSCH non coerente con PSIG.");
+    return {
+      psoVersion: gtavReadBE(b, payloadOffset + 4),
+      schemaOffset: psch,
+      schemaSize,
+      schema: b.slice(psch, psch + schemaSize)
+    };
+  }
+  function gta5DecodeSave(input) {
+    const original = bytesOf(input).slice();
+    let platform, payloadOffset, plain, encrypted, title = "";
+    const isPs4Header = original.length > 0x114 && gtavReadBE(original, 0) === 1;
+    if (isPs4Header) {
+      const seed = gta5Joaat(Uint8Array.from([1, 0, 0, 0]), 0);
+      const titleHash = gta5Joaat(original.subarray(4, 0x104), seed);
+      const storedHash = gtavReadBE(original, 0x104);
+      if (titleHash !== storedHash) throw new Error("Header PS4 GTA V non valido: checksum del titolo errato.");
+      platform = "PS4"; payloadOffset = 0x114;
+      for (let i = 4; i < 0x104; i += 2) {
+        const code = original[i] | (original[i + 1] << 8);
+        if (!code) break;
+        title += String.fromCharCode(code);
+      }
+      const payload = original.subarray(payloadOffset);
+      if (String.fromCharCode(...payload.subarray(0, 4)) === "PSIN") {
+        plain = original; encrypted = false;
+      } else {
+        plain = original.slice();
+        plain.set(gta5AesEcb(payload, false), payloadOffset);
+        encrypted = true;
+      }
+    } else {
+      platform = "PS3"; payloadOffset = 0;
+      if (String.fromCharCode(...original.subarray(0, 4)) === "PSIN") {
+        plain = original; encrypted = false;
+      } else {
+        plain = gta5AesEcb(original, false); encrypted = true;
+      }
+    }
+    const schema = gta5SchemaInfo(plain, payloadOffset);
+    const checksum = gta5ChecksumInfo(plain, payloadOffset);
+    if (!checksum.valid) throw new Error("Checksum CHKS non valido: il file è incompleto, alterato o non è un salvataggio GTA V compatibile.");
+    return { platform, payloadOffset, bytes: plain, encrypted, title, schema, checksum };
+  }
+  function gta5SetChecksum(plain, payloadOffset) {
+    const b = bytesOf(plain).slice();
+    const info = gta5ChecksumInfo(b, payloadOffset);
+    gtavWriteBE(b, info.offset + 8, info.length);
+    gtavWriteBE(b, info.offset + 12, 0);
+    const range = b.slice(info.start, info.start + info.length);
+    const relative = info.offset - info.start;
+    range.fill(0, relative + 8, relative + 16);
+    const checksum = gta5Joaat(range, 0x3fac7125);
+    gtavWriteBE(b, info.offset + 12, checksum);
+    return b;
+  }
+  function gta5EncodePlain(plainInput) {
+    const b = bytesOf(plainInput).slice();
+    let platform, payloadOffset;
+    if (b.length > 0x114 && gtavReadBE(b, 0) === 1 &&
+        String.fromCharCode(...b.subarray(0x114, 0x118)) === "PSIN") {
+      platform = "PS4"; payloadOffset = 0x114;
+      const seed = gta5Joaat(Uint8Array.from([1, 0, 0, 0]), 0);
+      gtavWriteBE(b, 0x104, gta5Joaat(b.subarray(4, 0x104), seed));
+    } else {
+      platform = "PS3"; payloadOffset = 0;
+    }
+    const checked = gta5SetChecksum(b, payloadOffset);
+    if (platform === "PS4") {
+      checked.set(gta5AesEcb(checked.subarray(payloadOffset), true), payloadOffset);
+    } else {
+      return { platform, bytes: gta5AesEcb(checked, true) };
+    }
+    return { platform, bytes: checked };
+  }
+  function inspectGta5Save(input) {
+    const decoded = gta5DecodeSave(input);
+    return {
+      valid: true, game: "Grand Theft Auto V", platform: decoded.platform,
+      encrypted: decoded.encrypted, title: decoded.title || null,
+      payloadBytes: decoded.bytes.length - decoded.payloadOffset,
+      psoVersion: decoded.schema.psoVersion,
+      schemaBytes: decoded.schema.schemaSize,
+      checksum: { valid: decoded.checksum.valid, stored: decoded.checksum.stored, computed: decoded.checksum.computed },
+      warning: "La cifratura interna GTA V è stata verificata. La firma/account della cartella PS3 PARAM.PFD o il contenitore PS4 restano separati."
+    };
+  }
+  function decryptGta5Save(input) {
+    const decoded = gta5DecodeSave(input);
+    const name = decoded.platform === "PS3" ? "RAGE.SAV.dec" : "SGTA50000.dec";
+    return {
+      blob: new Blob([decoded.bytes], { type: "application/octet-stream" }), name,
+      report: { platform: decoded.platform, encrypted: decoded.encrypted, title: decoded.title || null,
+        checksumValid: decoded.checksum.valid, psoVersion: decoded.schema.psoVersion,
+        schemaBytes: decoded.schema.schemaSize }
+    };
+  }
+  function encryptGta5Save(input) {
+    const result = gta5EncodePlain(input);
+    const name = result.platform === "PS3" ? "RAGE.SAV" : "SGTA50000";
+    return {
+      blob: new Blob([result.bytes], { type: "application/octet-stream" }), name,
+      report: { platform: result.platform, encrypted: true, checksumRebuilt: true }
+    };
+  }
+  function convertGta5Save(sourceInput, targetTemplateInput) {
+    const source = gta5DecodeSave(sourceInput);
+    const targetTemplate = gta5DecodeSave(targetTemplateInput);
+    if (source.platform === targetTemplate.platform) throw new Error("Per la conversione GTA V seleziona un file sorgente e un modello della piattaforma opposta.");
+    const a = source.schema, b = targetTemplate.schema;
+    if (a.psoVersion !== b.psoVersion || a.schemaSize !== b.schemaSize ||
+        a.schema.some((value, index) => value !== b.schema[index])) {
+      throw new Error("Conversione GTA V bloccata: lo schema PSO/PSCH del salvataggio sorgente è diverso da quello del modello di destinazione. Serve una mappatura specifica tra queste revisioni; copiare il payload rischierebbe di corrompere il salvataggio.");
+    }
+    const targetPlatform = targetTemplate.platform;
+    const sourcePayload = source.bytes.subarray(source.payloadOffset);
+    let targetPlain;
+    if (targetPlatform === "PS4") {
+      targetPlain = new Uint8Array(0x114 + sourcePayload.length);
+      targetPlain.set(targetTemplate.bytes.subarray(0, 0x114), 0);
+      targetPlain.set(sourcePayload, 0x114);
+    } else {
+      targetPlain = sourcePayload.slice();
+    }
+    const encoded = gta5EncodePlain(targetPlain);
+    return {
+      blob: new Blob([encoded.bytes], { type: "application/octet-stream" }),
+      name: targetPlatform === "PS3" ? "RAGE.SAV" : "SGTA50000",
+      report: { game: "Grand Theft Auto V", source: source.platform, target: targetPlatform,
+        payloadConverted: true, checksumRebuilt: true, schemaMatched: true,
+        warning: "Sostituisci solo il file dati nel salvataggio di destinazione già creato dal gioco. Le firme/account PS3 e il contenitore/account PS4 non vengono modificati." }
+    };
+  }
+
   const api = {
     version: "0.1.0",
     validatePs1Card,
