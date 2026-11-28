@@ -642,16 +642,18 @@
       seen.add(key);
       files.push({ name, key, bytes: bytesOf(item.bytes) });
     }
-    const mainFiles = files.filter(f => f.key === "GAME01" || f.key === "V2GAME01");
-    if (mainFiles.length !== 1) throw new Error("Per LEGO Dimensions serve un solo file principale riconoscibile: GAME01 (PS3) oppure V2GAME01 (PS4).");
-    const mainProbe = ldProbeFile(mainFiles[0].bytes);
+    const ps4Main = files.filter(f => f.key === "V2GAME01");
+    const ps3Main = files.filter(f => f.key === "GAME01");
+    const mainFile = ps4Main.length === 1 ? ps4Main[0] : (ps4Main.length === 0 && ps3Main.length === 1 ? ps3Main[0] : null);
+    if (!mainFile) throw new Error("Serve un solo file principale: GAME01 (PS3) oppure V2GAME01 (PS4).");
+    const mainProbe = ldProbeFile(mainFile.bytes);
     if (!mainProbe) throw new Error("Header del salvataggio LEGO Dimensions non riconosciuto o versione diversa dalla 13.");
     const source = mainProbe.platform, target = source === "PS3" ? "PS4" : "PS3";
-    if ((source === "PS3" && mainFiles[0].key !== "GAME01") ||
-        (source === "PS4" && mainFiles[0].key !== "V2GAME01")) {
+    if ((source === "PS3" && mainFile.key !== "GAME01") ||
+        (source === "PS4" && mainFile.key !== "V2GAME01")) {
       throw new Error("Nome del file principale non coerente con il formato PS3/PS4 rilevato.");
     }
-    const sfo = files.find(f => f.key === (source === "PS3" ? "PARAM.SFO" : "PARAM.SFO"));
+    const sfo = files.find(f => f.key === "PARAM.SFO");
     if (!sfo) throw new Error("Manca PARAM.SFO: non posso verificare che la cartella appartenga a LEGO Dimensions.");
     const metadata = inspectParamSfo(sfo.bytes);
     const title = String(metadata.title || "").toLowerCase();
@@ -710,6 +712,7 @@
     return {
       blob: makeZip(zipFiles),
       name: "LEGO-Dimensions-" + source + "-to-" + target + ".zip",
+      files: output.map(item => ({ name: item.name, bytes: item.bytes })),
       report: { valid: true, game: "LEGO Dimensions", source, target, version: 13,
         convertedFiles: output.length, swappedFields: totalSwapped, payloadConverted: true,
         warnings }
