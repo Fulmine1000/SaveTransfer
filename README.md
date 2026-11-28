@@ -13,7 +13,7 @@ Laboratorio web indipendente, gratuito e con codice pubblico per analizzare file
 Nota: l'hosting e i servizi di terze parti hanno condizioni proprie, che possono cambiare. Il progetto non può garantire che un fornitore esterno mantenga per sempre il proprio piano gratuito; per questo l'applicazione deve restare il più possibile statica e autonoma.
 
 ## Copertura
-Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, Nintendo, PC, Steam Deck e dispositivi mobili. Il catalogo iniziale contiene titoli di molte serie; non è una lista chiusa. Un gioco non presente può comunque essere inserito nell'analisi: il nome è libero e il file viene esaminato localmente.
+La versione 1.0 include già strumenti di analisi per PlayStation 3 e PlayStation 4; la conversione dei payload PS3/PS4 resta limitata ai percorsi per cui esistono adattatori verificabili. Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, Nintendo, PC, Steam Deck e dispositivi mobili. Il catalogo iniziale contiene titoli di molte serie; non è una lista chiusa. Un gioco non presente può comunque essere inserito nell'analisi: il nome è libero e il file viene esaminato localmente.
 
 ## Funzioni presenti
 - Interfaccia responsive desktop/mobile in italiano.
@@ -28,7 +28,7 @@ Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, N
 - Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
 - Estrazione dei file dalle memory card PS2 `.ps2` RAW, con e senza spare area, ricostruendo directory e catene FAT.
 - Esportazione dei singoli GCI da memory card GameCube RAW/GCP, con selezione delle copie directory/BAT, controlli checksum e ricostruzione delle catene dei blocchi.
-- Analisi strutturale dei metadati PARAM.SFO PlayStation (PSP/PS3/PS4/PS Vita), senza alterare o convertire il payload.
+- Analisi strutturale dei metadati PARAM.SFO PlayStation (PSP/PS3/PS4/PS Vita), senza alterare o convertire il payload.\n- Ispezione locale delle cartelle di salvataggio PS3 SAVEDATA e PS4 SAVEDATA/sce_sys: riconoscimento piattaforma, metadati, inventario file e indicatori di protezione; nessuna decifratura o conversione dei dati protetti.
 - Test automatici Node.js per gli adattatori e i parser.
 - Nessun upload dei file dal frontend.
 
