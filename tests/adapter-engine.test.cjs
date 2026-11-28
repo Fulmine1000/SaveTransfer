@@ -331,3 +331,38 @@ test("PS3/PS4 folder backup preserves source files and rejects unsafe paths", as
     { path: "../outside.bin", bytes: new Uint8Array([1]) }
   ]), /Percorso file non sicuro/);
 });
+
+function makePs2PsuFixture(name = "BASLUS-12345") {
+  const out = new Uint8Array(3072);
+  ps2Entry(out, 0, 0x8020, 1, 3, name);
+  ps2Entry(out, 512, 0x8020, 1, 0, ".");
+  ps2Entry(out, 1024, 0x8020, 0, 0, "..");
+  ps2Entry(out, 1536, 0x8010, 3, 5, "save.dat");
+  out.set(Buffer.from("HELLO", "ascii"), 2048);
+  return out;
+}
+
+test("PS2 PSU imports into a rebuilt memory card and passes file-content round-trip", () => {
+  const source = makePs2PsuFixture();
+  const parsed = A.parsePs2Psu(source);
+  assert.equal(parsed.valid, true);
+  assert.equal(parsed.files.length, 1);
+  assert.equal(Buffer.from(parsed.files[0].bytes).toString("ascii"), "HELLO");
+  const built = A.buildPs2CardFromPsuFiles([{ name: "BASLUS-12345.psu", bytes: source }]);
+  assert.equal(built.bytes.length, 8 * 1024 * 1024);
+  assert.equal(built.report.valid, true);
+  const inspected = A.inspectPs2Card(built.bytes);
+  assert.equal(inspected.psuSaves.length, 1);
+  assert.equal(inspected.files.length, 1);
+  assert.equal(inspected.files[0].name, "BASLUS-12345/save.dat");
+  assert.equal(Buffer.from(inspected.files[0].bytes).toString("ascii"), "HELLO");
+});
+
+test("PS2 PSU importer rejects truncated payloads and duplicate save folders", () => {
+  const source = makePs2PsuFixture();
+  assert.throws(() => A.parsePs2Psu(source.slice(0, -1)), /troncati|allineato/);
+  assert.throws(() => A.buildPs2CardFromPsuFiles([
+    { name: "one.psu", bytes: source },
+    { name: "two.psu", bytes: source }
+  ]), /stesso nome directory/);
+});
