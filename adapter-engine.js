@@ -732,7 +732,7 @@
       throw new Error("Seleziona una cartella di salvataggio PS3 o PS4.");
     }
     const normalized = fileEntries.map((file, index) => {
-      const path = String(file.path || file.webkitRelativePath || file.name || "").replace(/\\\\/g, "/").replace(/^\\/+|\\/+$/g, "");
+      const path = String(file.path || file.webkitRelativePath || file.name || "").split(String.fromCharCode(92)).join("/").replace(/^\\/+|\\/+$/g, "");
       if (!path) throw new Error("Percorso mancante per il file " + (index + 1) + ".");
       return { path, lower: path.toLowerCase(), bytes: file.bytes ? bytesOf(file.bytes) : null, size: file.size || (file.bytes ? bytesOf(file.bytes).length : 0) };
     });
@@ -791,6 +791,7 @@
     inspectPs2Card,
     exportPs2Card,
     inspectParamSfo,
+    inspectPlayStationSaveFolder,
     buildPs2Psu,
     exportPs2Psu,
     makeZip,
