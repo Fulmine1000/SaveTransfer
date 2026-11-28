@@ -43,7 +43,7 @@ Ogni adattatore dovrà dichiarare almeno:
 Se uno di questi requisiti manca, il percorso resta informativo e non viene presentato come conversione disponibile.
 
 ## Pubblicazione
-GitHub Pages: Settings → Pages → Deploy from a branch → `main` → `/(root)`.
+Il repository include un workflow GitHub Actions per pubblicare il sito su GitHub Pages. Nel repository aprire Settings → Pages e impostare **Source: GitHub Actions**. Poi controllare la scheda Actions: al completamento del workflow, il sito sarà disponibile all'indirizzo `https://fulmine1000.github.io/SaveTransfer/`. Il primo avvio può richiedere alcuni minuti.
 
 ## Privacy e sicurezza
 I file vengono letti localmente tramite File API e Web Crypto. Il frontend non li invia a un server. Conservare sempre il file originale e lavorare su copie.
