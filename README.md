@@ -23,12 +23,15 @@ Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, N
 - Lettura nome, dimensione, MIME, data, primi byte e hash SHA-256.
 - Riconoscimento preliminare di alcuni contenitori/firme (ZIP, SQLite, PDF, DDS, ELF, JSON, XML e categorie basate sull'estensione).
 - Catalogo con stati espliciti e modulo richieste via GitHub Issues.
+- Primo motore adattatori: memory card PS1 raw MCR/MCD ↔ singolo MCS, con controllo della directory e verifica del risultato.
+- Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
+- Test automatici Node.js per i primi adattatori.
 - Nessun upload dei file dal frontend.
 
 ## Limiti tecnici importanti
 **Non esiste un convertitore universale per tutti i salvataggi.** Ogni gioco può usare strutture, compressione, cifratura, firme, identificativi, regioni e vincoli di versione differenti. Il riconoscimento del tipo di file è preliminare e non dimostra che un file sia un salvataggio valido. Le etichette del catalogo non garantiscono la compatibilità: indicano solo percorsi da verificare.
 
-Le conversioni binarie verranno abilitate solo con un adattatore specifico, documentato e testato con file campione leciti. Non verranno generati output fingendo una conversione o cambiando semplicemente l'estensione. Non saranno aggirati DRM, protezioni account, sistemi anti-cheat o controlli di sicurezza.
+Le conversioni binarie vengono abilitate solo con un adattatore specifico, documentato e testato con file campione leciti. I primi adattatori effettuano conversioni di contenitore (PS1 MCS/MCR) o preparano un percorso d'importazione per Dolphin (GCI): non convertono i dati interni di un gioco in un formato proprietario di un'altra console. Non verranno generati output fingendo una conversione o cambiando semplicemente l'estensione. Non saranno aggirati DRM, protezioni account, sistemi anti-cheat o controlli di sicurezza.
 
 ## Architettura prevista per gli adattatori
 Ogni adattatore dovrà dichiarare almeno:
@@ -41,6 +44,10 @@ Ogni adattatore dovrà dichiarare almeno:
 - possibilità di creare un backup e verificare il risultato.
 
 Se uno di questi requisiti manca, il percorso resta informativo e non viene presentato come conversione disponibile.
+
+## Test
+
+Eseguire `npm test` con Node.js 20 o superiore. L'esecuzione automatica è configurata in GitHub Actions. I test strutturali non sostituiscono il collaudo nel gioco reale.
 
 ## Pubblicazione
 Il repository include un workflow GitHub Actions per pubblicare il sito su GitHub Pages. Nel repository aprire Settings → Pages e impostare **Source: GitHub Actions**. Poi controllare la scheda Actions: al completamento del workflow, il sito sarà disponibile all'indirizzo `https://fulmine1000.github.io/SaveTransfer/`. Il primo avvio può richiedere alcuni minuti.
