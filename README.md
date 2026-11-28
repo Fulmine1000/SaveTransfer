@@ -28,7 +28,8 @@ Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, N
 - Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
 - Estrazione dei file dalle memory card PS2 `.ps2` RAW, con e senza spare area, ricostruendo directory e catene FAT.
 - Esportazione dei singoli GCI da memory card GameCube RAW/GCP, con selezione delle copie directory/BAT, controlli checksum e ricostruzione delle catene dei blocchi.
-- Test automatici Node.js per i primi adattatori.
+- Analisi strutturale dei metadati PARAM.SFO PlayStation (PSP/PS3/PS4/PS Vita), senza alterare o convertire il payload.
+- Test automatici Node.js per gli adattatori e i parser.
 - Nessun upload dei file dal frontend.
 
 ## Limiti tecnici importanti
