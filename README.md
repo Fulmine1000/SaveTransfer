@@ -25,6 +25,7 @@ Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, N
 - Catalogo con stati espliciti e modulo richieste via GitHub Issues.
 - Primo motore adattatori: memory card PS1 raw MCR/MCD ↔ singolo MCS, con controllo della directory e verifica del risultato.
 - Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
+- Estrazione dei file dalle memory card PS2 `.ps2` RAW, con e senza spare area, ricostruendo directory e catene FAT.
 - Esportazione dei singoli GCI da memory card GameCube RAW/GCP, con selezione delle copie directory/BAT, controlli checksum e ricostruzione delle catene dei blocchi.
 - Test automatici Node.js per i primi adattatori.
 - Nessun upload dei file dal frontend.
