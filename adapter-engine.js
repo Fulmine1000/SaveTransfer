@@ -728,15 +728,15 @@
 
   // Ispeziona una cartella PS3/PS4 senza alterare i file né tentare di rimuovere protezioni.
   function inspectPlayStationSaveFolder(fileEntries) {
-    if (!Array.isArray(fileEntries) || !fileEntries.length) {
-      throw new Error("Seleziona una cartella di salvataggio PS3 o PS4.");
-    }
+    if (!Array.isArray(fileEntries) || !fileEntries.length) throw new Error("Seleziona una cartella di salvataggio PS3 o PS4.");
     const normalized = fileEntries.map((file, index) => {
-      const path = String(file.path || file.webkitRelativePath || file.name || "").split(String.fromCharCode(92)).join("/").replace(/^\\/+|\\/+$/g, "");
+      const path = String(file.path || file.webkitRelativePath || file.name || "")
+        .split(String.fromCharCode(92)).join("/").replace(/^\/+|\/+$/g, "");
       if (!path) throw new Error("Percorso mancante per il file " + (index + 1) + ".");
-      return { path, lower: path.toLowerCase(), bytes: file.bytes ? bytesOf(file.bytes) : null, size: file.size || (file.bytes ? bytesOf(file.bytes).length : 0) };
+      const bytes = file.bytes ? bytesOf(file.bytes) : null;
+      return { path, lower: path.toLowerCase(), bytes, size: file.size || (bytes ? bytes.length : 0) };
     });
-    const sfoFiles = normalized.filter(file => /(?:^|\\/)param\\.sfo$/i.test(file.path));
+    const sfoFiles = normalized.filter(file => file.lower === "param.sfo" || file.lower.endsWith("/param.sfo"));
     if (sfoFiles.length !== 1) throw new Error("La cartella deve contenere esattamente un PARAM.SFO riconoscibile.");
     const sfoFile = sfoFiles[0];
     if (!sfoFile.bytes) throw new Error("Il contenuto di PARAM.SFO non è stato fornito.");
@@ -746,25 +746,23 @@
     const hasPs4Path = segments.includes("ps4");
     let platform = null;
     if (hasPs4SystemFolder || hasPs4Path) platform = "PlayStation 4";
-    else if (hasPs3Path || /(^|\\/)param\\.sfo$/i.test(sfoFile.path)) platform = "PlayStation 3";
+    else if (hasPs3Path || segments.length === 1) platform = "PlayStation 3";
     if (!platform) throw new Error("Piattaforma non determinabile dal percorso. Seleziona la cartella PS3/SAVEDATA o PS4/SAVEDATA completa.");
     if (platform === "PlayStation 3" && hasPs4SystemFolder) throw new Error("Percorso PS3/PS4 ambiguo.");
     const metadata = inspectParamSfo(sfoFile.bytes);
     const files = normalized.map(file => file.path);
-    const securityFiles = files.filter(path => /(?:^|\\/)(?:param\\.pfd|keystone|sealedkey|sce_sys\\/.*)$/i.test(path));
+    const securityFiles = files.filter(path => {
+      const parts = path.toLowerCase().split("/");
+      const last = parts[parts.length - 1];
+      return last === "param.pfd" || last === "keystone" || last === "sealedkey" || parts.includes("sce_sys");
+    });
     return {
-      valid: true,
-      platform,
+      valid: true, platform,
       format: platform === "PlayStation 3" ? "Cartella PS3 SAVEDATA" : "Cartella PS4 SAVEDATA",
-      title: metadata.title,
-      titleId: metadata.titleId,
-      category: metadata.category,
-      entryCount: metadata.entryCount,
-      fileCount: normalized.length,
+      title: metadata.title, titleId: metadata.titleId, category: metadata.category,
+      entryCount: metadata.entryCount, fileCount: normalized.length,
       totalBytes: normalized.reduce((sum, file) => sum + file.size, 0),
-      files,
-      securityFiles,
-      payloadConverted: false,
+      files, securityFiles, payloadConverted: false,
       warning: platform + ": analizzati percorso e PARAM.SFO. I dati del salvataggio non sono stati decifrati, modificati o convertiti; file PFD/keystone e vincoli di console/account possono impedire il trasferimento."
     };
   }
