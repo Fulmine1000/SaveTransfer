@@ -94,8 +94,29 @@
     };
   }
 
-  function extractMcsFiles(input) {
+  function unwrapPs1Card(input, filename) {
     const b = bytesOf(input);
+    const ext = (filename || "").split(".").pop().toLowerCase();
+    if (b.length === CARD_SIZE && b[0] === 0x4d && b[1] === 0x43) {
+      return { bytes: b, container: "RAW MCR/MCD", headerBytes: 0 };
+    }
+    if (b.length === 64 + CARD_SIZE && b[0] === 0x56 && b[1] === 0x67 && b[2] === 0x73 && b[3] === 0x4d) {
+      return { bytes: b.slice(64), container: "Connectix VGS MEM", headerBytes: 64 };
+    }
+    if (b.length === 256 + CARD_SIZE && b[0] === 0x50 && b[1] === 0x53 && b[2] === 0x56) {
+      return { bytes: b.slice(256), container: "PlayStation Magazine PSV/PSX", headerBytes: 256 };
+    }
+    const gmeMagic = [0x31,0x32,0x33,0x2d,0x34,0x35,0x36,0x2d,0x53,0x54,0x44,0x00];
+    if (b.length === 0x0f40 + CARD_SIZE && gmeMagic.every((v, i) => b[i] === v)) {
+      return { bytes: b.slice(0x0f40), container: "InterAct DexDrive GME", headerBytes: 0x0f40 };
+    }
+    const hint = ext ? " (estensione ." + ext + ")" : "";
+    throw new Error("Contenitore PS1 non riconosciuto o dimensione non supportata" + hint + ". Sono accettati MCR/MCD raw, VGS MEM, PSV/PSX e DexDrive GME.");
+  }
+
+  function extractMcsFiles(input) {
+    const unwrapped = input && input.bytes ? input : unwrapPs1Card(input);
+    const b = bytesOf(unwrapped.bytes);
     const report = validatePs1Card(b);
     if (!report.valid) throw new Error(report.errors.join(" "));
     const outputs = [];
@@ -113,7 +134,7 @@
       }
       outputs.push({ name: safeName(save.name) + ".mcs", bytes: out, saveName: save.name, blocks: save.blocks.length });
     }
-    return { outputs, report };
+    return { outputs, report, container: unwrapped.container || "RAW MCR/MCD" };
   }
 
   function buildMcrFromMcs(input) {
@@ -386,6 +407,7 @@
   const api = {
     version: "0.1.0",
     validatePs1Card,
+    unwrapPs1Card,
     extractMcsFiles,
     buildMcrFromMcs,
     detectGci,
@@ -421,16 +443,17 @@
         });
         buttons.appendChild(button);
       };
-      addButton("PS1: estrai i salvataggi da MCR/MCD", async () => {
+      addButton("PS1: estrai i salvataggi da MCR/MCD/MEM/PSX/GME", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
         const ext = f.name.split(".").pop().toLowerCase();
-        if (!["mcr", "mcd", "mc"].includes(ext)) throw new Error("Seleziona una memory card PS1 .mcr, .mcd o .mc.");
-        const result = extractMcsFiles(await f.arrayBuffer());
+        if (!["mcr", "mcd", "mc", "mem", "psx", "gme"].includes(ext)) throw new Error("Seleziona un contenitore PS1 supportato.");
+        const unwrapped = unwrapPs1Card(await f.arrayBuffer(), f.name);
+        const result = extractMcsFiles(unwrapped);
         if (!result.outputs.length) throw new Error("Nessun salvataggio attivo e integro trovato.");
         const zip = makeZip(result.outputs.map(x => ({ name: x.name, bytes: x.bytes })));
         downloadBlob(zip, "PS1-Salvataggi-Estratti.zip");
-        status.textContent = result.outputs.length + " salvataggio/i estratto/i in formato MCS. " + result.report.freeBlocks + " blocchi liberi rilevati.";
+        status.textContent = result.outputs.length + " salvataggio/i estratto/i da " + unwrapped.container + " in formato MCS. " + result.report.freeBlocks + " blocchi liberi rilevati.";
       });
       addButton("PS1: crea memory card MCR da MCS", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
