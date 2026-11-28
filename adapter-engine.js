@@ -1370,15 +1370,69 @@
     if (String.fromCharCode(...b.subarray(payloadOffset, payloadOffset + 4)) !== "PSIN") {
       throw new Error("Firma PSIN non trovata: il file non contiene un payload GTA V riconosciuto.");
     }
-    const psch = gta5FindMagic(b, "PSCH", payloadOffset + 8);
-    const psig = gta5FindMagic(b, "PSIG", payloadOffset + 8);
-    if (psch < 0 || psig < 0 || psch + 8 > psig) throw new Error("Schema PSO GTA V incompleto: blocchi PSCH/PSIG mancanti.");
+
+    // PSIN + 0x04 is a relative pointer to PMAP, not a PSO/game version.
+    const pmapRelativeOffset = gtavReadBE(b, payloadOffset + 4);
+    const pmap = payloadOffset + pmapRelativeOffset;
+    if (pmapRelativeOffset < 8 || pmap + 16 > b.length ||
+        String.fromCharCode(...b.subarray(pmap, pmap + 4)) !== "PMAP") {
+      throw new Error("Puntatore PMAP GTA V non valido.");
+    }
+    const pmapSize = gtavReadBE(b, pmap + 4);
+    const pmapVersion = gtavReadBE(b, pmap + 8);
+    const pmapCountWord = gtavReadBE(b, pmap + 12);
+    const pmapEntryCount = pmapCountWord >>> 16;
+    if ((pmapCountWord & 0xffff) !== 0x7070 || pmapEntryCount < 1 ||
+        pmapEntryCount > 4096 || pmapSize !== 16 + pmapEntryCount * 16 ||
+        pmap + pmapSize > b.length) {
+      throw new Error("Tabella PMAP GTA V malformata o non supportata.");
+    }
+    const pmapEntries = [];
+    for (let i = 0; i < pmapEntryCount; i++) {
+      const off = pmap + 16 + i * 16;
+      const entry = {
+        hash: gtavReadBE(b, off).toString(16).padStart(8, "0"),
+        offset: gtavReadBE(b, off + 4),
+        reserved: gtavReadBE(b, off + 8),
+        length: gtavReadBE(b, off + 12)
+      };
+      if (entry.offset < 8 || entry.offset + entry.length > pmapRelativeOffset) {
+        throw new Error("Voce PMAP GTA V fuori dall'area dati PSIN.");
+      }
+      pmapEntries.push(entry);
+    }
+
+    const psch = pmap + pmapSize;
+    const psig = gta5FindMagic(b, "PSIG", psch + 8);
+    if (String.fromCharCode(...b.subarray(psch, psch + 4)) !== "PSCH" ||
+        psig < 0 || psch + 12 > psig) {
+      throw new Error("Schema PSO GTA V incompleto: blocchi PMAP/PSCH/PSIG mancanti.");
+    }
     const schemaSize = gtavReadBE(b, psch + 4);
-    if (schemaSize < 8 || psch + schemaSize !== psig) throw new Error("Dimensione del blocco PSCH non coerente con PSIG.");
+    const schemaEntryCount = gtavReadBE(b, psch + 8);
+    if (schemaSize < 12 || psch + schemaSize !== psig ||
+        schemaEntryCount > 65536 || psch + 12 + schemaEntryCount * 8 > psig) {
+      throw new Error("Dimensione o tabella del blocco PSCH non coerente con PSIG.");
+    }
+    const schemaEntries = [];
+    for (let i = 0; i < schemaEntryCount; i++) {
+      const off = psch + 12 + i * 8;
+      schemaEntries.push({
+        hash: gtavReadBE(b, off).toString(16).padStart(8, "0"),
+        offset: gtavReadBE(b, off + 4)
+      });
+    }
     return {
-      psoVersion: gtavReadBE(b, payloadOffset + 4),
+      pmapOffset: pmap,
+      pmapRelativeOffset,
+      pmapSize,
+      pmapVersion,
+      pmapEntryCount,
+      pmapEntries,
       schemaOffset: psch,
       schemaSize,
+      schemaEntryCount,
+      schemaEntries,
       schema: b.slice(psch, psch + schemaSize)
     };
   }
@@ -1455,10 +1509,16 @@
       valid: true, game: "Grand Theft Auto V", platform: decoded.platform,
       encrypted: decoded.encrypted, title: decoded.title || null,
       payloadBytes: decoded.bytes.length - decoded.payloadOffset,
-      psoVersion: decoded.schema.psoVersion,
+      pmapVersion: decoded.schema.pmapVersion,
+      pmapEntryCount: decoded.schema.pmapEntryCount,
+      pmapEntries: decoded.schema.pmapEntries,
+      schemaEntryCount: decoded.schema.schemaEntryCount,
       schemaBytes: decoded.schema.schemaSize,
       schemaFingerprint: gta5Joaat(decoded.schema.schema, 0).toString(16).padStart(8, "0"),
-      revision: { psoVersion: decoded.schema.psoVersion, gamePatch: null },
+      revision: { pmapVersion: decoded.schema.pmapVersion,
+      pmapEntryCount: decoded.schema.pmapEntryCount,
+      pmapEntries: decoded.schema.pmapEntries,
+      schemaEntryCount: decoded.schema.schemaEntryCount, gamePatch: null },
       checksum: { valid: decoded.checksum.valid, stored: decoded.checksum.stored, computed: decoded.checksum.computed },
       warning: "La cifratura interna GTA V è stata verificata. La firma/account della cartella PS3 PARAM.PFD o il contenitore PS4 restano separati."
     };
@@ -1469,7 +1529,10 @@
     return {
       blob: new Blob([decoded.bytes], { type: "application/octet-stream" }), name,
       report: { platform: decoded.platform, encrypted: decoded.encrypted, title: decoded.title || null,
-        checksumValid: decoded.checksum.valid, psoVersion: decoded.schema.psoVersion,
+        checksumValid: decoded.checksum.valid, pmapVersion: decoded.schema.pmapVersion,
+      pmapEntryCount: decoded.schema.pmapEntryCount,
+      pmapEntries: decoded.schema.pmapEntries,
+      schemaEntryCount: decoded.schema.schemaEntryCount,
         schemaBytes: decoded.schema.schemaSize,
         schemaFingerprint: gta5Joaat(decoded.schema.schema, 0).toString(16).padStart(8, "0"),
         gamePatch: null }
