@@ -874,7 +874,8 @@
         downloadBlob(result.blob, result.name);
         status.textContent = result.report.files.length + " file estratti da una memory card PS2 (" + result.report.format + ").";
       });
-      let psFolderAction = "inspect";\n      const psFolderInput = document.createElement("input");
+      let psFolderAction = "inspect";
+      const psFolderInput = document.createElement("input");
       psFolderInput.type = "file";
       psFolderInput.multiple = true;
       psFolderInput.setAttribute("webkitdirectory", "");
@@ -888,15 +889,27 @@
             size: file.size,
             bytes: await file.arrayBuffer()
           })));
-          const result = inspectPlayStationSaveFolder(entries);
-          status.textContent = result.platform + " riconosciuta. Titolo: " + (result.title || "non presente") +
-            ". ID: " + (result.titleId || "non presente") + ". File: " + result.fileCount +
-            ". Dimensione: " + result.totalBytes + " byte. Elementi di sicurezza rilevati: " +
-            result.securityFiles.length + ". " + result.warning;
-        } catch (e) { status.textContent = "Analisi PS3/PS4 non completata: " + e.message; }
+          if (psFolderAction === "backup") {
+            const result = packagePlayStationSaveFolder(entries);
+            downloadBlob(result.blob, result.name);
+            status.textContent = "Backup ZIP creato: " + result.report.platform + ", " +
+              result.report.fileCount + " file. I payload originali non sono stati convertiti.";
+          } else {
+            const result = inspectPlayStationSaveFolder(entries);
+            status.textContent = result.platform + " riconosciuta. Titolo: " + (result.title || "non presente") +
+              ". ID: " + (result.titleId || "non presente") + ". File: " + result.fileCount +
+              ". Dimensione: " + result.totalBytes + " byte. Elementi di sicurezza rilevati: " +
+              result.securityFiles.length + ". " + result.warning;
+          }
+        } catch (e) { status.textContent = "Operazione PS3/PS4 non completata: " + e.message; }
       });
       area.appendChild(psFolderInput);
       addButton("PS3/PS4: analizza cartella salvataggio", async () => {
+        psFolderAction = "inspect";
+        psFolderInput.click();
+      });
+      addButton("PS3/PS4: crea backup ZIP della cartella", async () => {
+        psFolderAction = "backup";
         psFolderInput.click();
       });
       addButton("PlayStation: analizza PARAM.SFO", async () => {
