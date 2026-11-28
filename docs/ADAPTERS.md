@@ -16,10 +16,11 @@ Questo documento distingue la conversione di contenitori dalla conversione del f
 - Controlla l'estensione, la dimensione (64 byte di header + blocchi interi da 8192 byte), Game ID, Maker ID e regione.
 - Crea un archivio ZIP nel percorso `REGION/Card A/<file>.gci` richiesto dal flusso GCI Folder di Dolphin.
 - Il GCI viene copiato byte per byte; non è ricodificato e non viene trasformato in una memory card RAW.
+- Memory card Dolphin RAW/GCP: legge header, copie directory e BAT, controlla checksum e contatore blocchi liberi, risolve la catena BAT di ogni salvataggio ed esporta i singoli GCI nel relativo percorso regionale `REGION/Card A/`.
 - Il pacchetto è una preparazione del contenitore per Dolphin, non una conversione tra console.
 
 ## Non implementati
 PS2, PS3, PS4, PS5, PSP, PS Vita, Xbox, Xbox 360, Xbox One, Xbox Series, Switch, Wii, Wii U, DS, 3DS, PC e mobile restano non supportati come conversioni automatiche in questo ramo. I file possono ancora essere analizzati genericamente, ma non viene prodotto un falso output convertito.
 
 ## Test
-Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS, il rifiuto di checksum errati e la preparazione GCI. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
+Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS (anche multi-blocco), il rifiuto di checksum errati, la preparazione GCI e l'estrazione da una memory card GameCube RAW sintetica. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
