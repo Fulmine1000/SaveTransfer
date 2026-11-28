@@ -722,6 +722,16 @@
         downloadBlob(result.blob, result.name);
         status.textContent = result.report.files.length + " file estratti da una memory card PS2 (" + result.report.format + ").";
       });
+      addButton("PlayStation: analizza PARAM.SFO", async () => {
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
+        if (!f) throw new Error("Seleziona prima un file.");
+        if (!/\\.sfo$/i.test(f.name)) throw new Error("Seleziona un file PARAM.SFO.");
+        const result = inspectParamSfo(await f.arrayBuffer());
+        status.textContent = "PARAM.SFO valido. Titolo: " + (result.title || "non presente") +
+          ". ID: " + (result.titleId || "non presente") + ". Categoria: " +
+          (result.category || "non presente") + ". Voci lette: " + result.entryCount +
+          ". Sono stati letti solo i metadati: il salvataggio non è stato convertito.";
+      });
       addButton("PS1: estrai i salvataggi da MCR/MCD/MEM/PSX/GME", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
