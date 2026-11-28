@@ -23,7 +23,7 @@ function makeMcs(blocks = 1) {
 
 
 function ps2Entry(b, off, mode, cluster, length, name) {
-  writeBE16(b, off, mode);
+  new DataView(b.buffer, b.byteOffset, b.byteLength).setUint16(off, mode, true);
   new DataView(b.buffer, b.byteOffset, b.byteLength).setUint32(off + 4, length, true);
   new DataView(b.buffer, b.byteOffset, b.byteLength).setUint32(off + 0x10, cluster, true);
   b.set(Buffer.from(name, "ascii"), off + 0x40);
