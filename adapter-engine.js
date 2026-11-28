@@ -1515,10 +1515,7 @@
       schemaEntryCount: decoded.schema.schemaEntryCount,
       schemaBytes: decoded.schema.schemaSize,
       schemaFingerprint: gta5Joaat(decoded.schema.schema, 0).toString(16).padStart(8, "0"),
-      revision: { pmapVersion: decoded.schema.pmapVersion,
-      pmapEntryCount: decoded.schema.pmapEntryCount,
-      pmapEntries: decoded.schema.pmapEntries,
-      schemaEntryCount: decoded.schema.schemaEntryCount, gamePatch: null },
+      revision: { pmapVersion: decoded.schema.pmapVersion, gamePatch: null },
       checksum: { valid: decoded.checksum.valid, stored: decoded.checksum.stored, computed: decoded.checksum.computed },
       warning: "La cifratura interna GTA V è stata verificata. La firma/account della cartella PS3 PARAM.PFD o il contenitore PS4 restano separati."
     };
