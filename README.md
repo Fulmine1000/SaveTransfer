@@ -23,7 +23,7 @@ La versione 1.0 include già strumenti di analisi per PlayStation 3 e PlayStatio
 - Lettura nome, dimensione, MIME, data, primi byte e hash SHA-256.
 - Riconoscimento preliminare di alcuni contenitori/firme (ZIP, SQLite, PDF, DDS, ELF, JSON, XML e categorie basate sull'estensione).
 - Catalogo con stati espliciti e modulo richieste via GitHub Issues.
-- Estrazione di salvataggi da memory card PS2 RAW e conversione in contenitori `.psu` EMS/uLaunchELF.
+- Estrazione di salvataggi da memory card PS2 RAW e conversione in contenitori `.psu` EMS/uLaunchELF; importazione di uno o più PSU in una nuova memory card PS2 RAW da 8 MB con ricostruzione FAT/directory e verifica round-trip.
 - Motore adattatori PS1: memory card raw MCR/MCD ↔ MCS singolo e composizione di più MCS in una memory card, con controllo directory, allocazione blocchi e verifica del risultato.
 - Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
 - Estrazione dei file dalle memory card PS2 `.ps2` RAW, con e senza spare area, ricostruendo directory e catene FAT.
