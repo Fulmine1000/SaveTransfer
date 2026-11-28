@@ -61,6 +61,61 @@ test("recognizes and packages a valid GCI without changing its bytes", async () 
   assert.deepEqual([...bytes.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
 });
 
+function writeBE16(b, o, v) { b[o] = (v >>> 8) & 255; b[o + 1] = v & 255; }
+function setGcChecksum(b, start, end, offset) {
+  let sum = 0, inv = 0;
+  for (let i = start; i < end; i += 2) {
+    const w = (b[i] << 8) | b[i + 1];
+    sum = (sum + w) & 0xffff;
+    inv = (inv + (w ^ 0xffff)) & 0xffff;
+  }
+  if (sum === 0xffff) sum = 0;
+  if (inv === 0xffff) inv = 0;
+  writeBE16(b, offset, sum);
+  writeBE16(b, offset + 2, inv);
+}
+function makeRawCard() {
+  const block = 8192;
+  const card = new Uint8Array(0x80000);
+  card.fill(0xff);
+  writeBE16(card, 0x22, 4);
+  setGcChecksum(card, 0, 0x1fc, 0x1fc);
+
+  const dir = card.subarray(block, block * 2);
+  dir.fill(0xff);
+  dir.set(Buffer.from("GAFE01", "ascii"), 0);
+  dir.set(Buffer.from("TESTSAVE", "ascii"), 8);
+  writeBE16(dir, 0x36, 5);
+  writeBE16(dir, 0x38, 1);
+  writeBE16(dir, 0x1ffa, 0);
+  setGcChecksum(dir, 0, 0x1ffc, 0x1ffc);
+  card.set(dir, block * 2);
+
+  const bat = card.subarray(block * 3, block * 4);
+  bat.fill(0);
+  writeBE16(bat, 4, 0);
+  writeBE16(bat, 6, 58);
+  writeBE16(bat, 8, 5);
+  writeBE16(bat, 10, 0xffff);
+  setGcChecksum(bat, 4, block, 0);
+  card.set(bat, block * 4);
+
+  for (let i = 0; i < block; i++) card[block * 5 + i] = i & 255;
+  return card;
+}
+
+test("GameCube RAW -> GCI exports a verified save to Dolphin folder", async () => {
+  const card = makeRawCard();
+  const report = A.inspectDolphinRaw(card);
+  assert.equal(report.valid, true);
+  assert.equal(report.saves.length, 1);
+  assert.equal(report.saves[0].region, "USA");
+  const result = A.prepareDolphinRaw(card);
+  assert.equal(result.exported, 1);
+  const zip = new Uint8Array(await result.blob.arrayBuffer());
+  assert.deepEqual([...zip.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+});
+
 test("rejects a GCI with a non-whole data block", () => {
   const gci = new Uint8Array(64 + 8191);
   gci.set(Buffer.from("GAFE01", "ascii"), 0);
