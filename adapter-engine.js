@@ -493,6 +493,237 @@
     };
   }
 
+
+  // Adattatore specifico LEGO Dimensions: conversione del formato dati tra RPCS3 (PS3)
+  // e shadPS4 (PS4). Non interpreta né modifica le cartelle di sicurezza della console.
+  const LD_SIG_B = 0x502c3f10;
+  const LD_SIG_A_PS4_V13 = 0x81e359df;
+  const LD_PS4_GAP_OFFSET = 1080;
+  const LD_LEGACY_LENGTH_V13 = 100417;
+  const LD_ALLOWED_IDS = new Set(["BLES02105", "BLUS31488", "CUSA01176"]);
+
+  const ldRead32 = (b, o, be) => be
+    ? (((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0)
+    : readU32(b, o);
+  const ldWrite32 = (b, o, v, be) => {
+    if (be) { b[o] = v >>> 24; b[o + 1] = v >>> 16; b[o + 2] = v >>> 8; b[o + 3] = v; }
+    else writeU32(b, o, v);
+  };
+  function ldProbeFile(bytes) {
+    const b = bytesOf(bytes);
+    if (b.length < 24) return null;
+    for (const be of [true, false]) {
+      if (ldRead32(b, 12, be) !== LD_SIG_B) continue;
+      const version = ldRead32(b, 0, be), length = ldRead32(b, 20, be);
+      if (version !== 13 || length > b.length - 24) continue;
+      const sigA = ldRead32(b, 4, be);
+      const expected = be ? ((LD_SIG_B + version) >>> 0) : LD_SIG_A_PS4_V13;
+      if (sigA !== expected || ldRead32(b, 8, be) !== 0) continue;
+      return { platform: be ? "PS3" : "PS4", be, version, length, checksum: ldRead32(b, 16, be) };
+    }
+    return null;
+  }
+  function ldSwap64Words(payload) {
+    const b = bytesOf(payload).slice();
+    let chunk = -1;
+    for (let i = 0; i + 16 <= b.length; i++) {
+      if (b[i] === 0x53 && b[i + 1] === 0x7e && b[i + 2] === 0xee && b[i + 3] === 0x4d) {
+        chunk = i; break;
+      }
+    }
+    if (chunk < 0) return { bytes: b, found: false, swapped: 0 };
+    const dataOffset = readU32(b, chunk + 12);
+    const start = chunk + 20 + dataOffset;
+    if (!Number.isSafeInteger(start) || start < chunk + 20 || start >= b.length) {
+      throw new Error("Struttura record LEGO Dimensions non valida (offset chunk).");
+    }
+    const readRecord = (offset, end) => {
+      if (offset + 12 > end) return null;
+      const key = readU32(b, offset), size = readU32(b, offset + 4);
+      if (size > end - offset - 12) return null;
+      const body = offset + 8, terminator = body + size;
+      if (readU32(b, terminator) !== key) return null;
+      return { key, body, size, next: terminator + 4 };
+    };
+    const validRecordSequence = (offset, length, depth) => {
+      if (depth > 20 || length <= 0) return false;
+      const end = offset + length;
+      let p = offset, count = 0;
+      while (p < end) {
+        const rec = readRecord(p, end);
+        if (!rec) return false;
+        p = rec.next; count++;
+      }
+      return count > 0 && p === end;
+    };
+    let swapped = 0;
+    const inspectBody = (offset, length, depth) => {
+      if (depth > 20 || length <= 0) return;
+      if (validRecordSequence(offset, length, depth + 1)) {
+        const end = offset + length;
+        let p = offset;
+        while (p < end) {
+          const rec = readRecord(p, end);
+          inspectBody(rec.body, rec.size, depth + 1);
+          p = rec.next;
+        }
+        return;
+      }
+      if (length % 24 !== 0) return;
+      for (let p = offset; p + 24 <= offset + length; p += 24) {
+        const id = readU32(b, p);
+        if (id === 0x0eeb6a85) continue;
+        for (const field of [p + 8, p + 16]) {
+          const low = readU32(b, field), high = readU32(b, field + 4);
+          if ((low === 0) !== (high === 0)) {
+            writeU32(b, field, high);
+            writeU32(b, field + 4, low);
+            swapped++;
+          }
+        }
+      }
+    };
+    let p = start, records = 0;
+    while (p + 12 <= b.length) {
+      const rec = readRecord(p, b.length);
+      if (!rec) break; // padding/terminator after the record stream
+      inspectBody(rec.body, rec.size, 0);
+      p = rec.next; records++;
+    }
+    if (!records) throw new Error("Nessun record LEGO Dimensions valido trovato nel payload.");
+    return { bytes: b, found: true, swapped };
+  }
+  function ldStripPs4Gap(payload) {
+    const b = bytesOf(payload);
+    if (b.length < LD_PS4_GAP_OFFSET + 8) throw new Error("Payload PS4 troppo corto per il campo di allineamento.");
+    for (let i = 0; i < 8; i++) {
+      if (b[LD_PS4_GAP_OFFSET + i] !== 0) throw new Error("Il campo di allineamento PS4 non è nullo: conversione interrotta per sicurezza.");
+    }
+    const out = new Uint8Array(b.length - 8);
+    out.set(b.subarray(0, LD_PS4_GAP_OFFSET), 0);
+    out.set(b.subarray(LD_PS4_GAP_OFFSET + 8), LD_PS4_GAP_OFFSET);
+    return out;
+  }
+  function ldInsertPs4Gap(payload) {
+    const b = bytesOf(payload);
+    if (b.length < LD_PS4_GAP_OFFSET) throw new Error("Payload troppo corto per il layout PS4.");
+    const out = new Uint8Array(b.length + 8);
+    out.set(b.subarray(0, LD_PS4_GAP_OFFSET), 0);
+    out.set(b.subarray(LD_PS4_GAP_OFFSET), LD_PS4_GAP_OFFSET + 8);
+    return out;
+  }
+  function ldBuildFile(payload, target, checksum, logical) {
+    let data = bytesOf(payload).slice();
+    if (target === "PS4") {
+      const changed = ldSwap64Words(data);
+      if (!changed.found) throw new Error("Record LEGO Dimensions non riconosciuti: impossibile cambiare l'ordine dei campi PS4.");
+      data = changed.bytes;
+      if (logical === "MAIN") data = ldInsertPs4Gap(data);
+    }
+    const be = target === "PS3";
+    const length = data.length;
+    const exact = 24 + length;
+    const total = be ? Math.ceil(exact / 1024) * 1024 : exact;
+    const out = new Uint8Array(total);
+    ldWrite32(out, 0, 13, be);
+    ldWrite32(out, 4, be ? ((LD_SIG_B + 13) >>> 0) : LD_SIG_A_PS4_V13, be);
+    ldWrite32(out, 8, 0, be);
+    ldWrite32(out, 12, LD_SIG_B, be);
+    ldWrite32(out, 16, checksum, be);
+    ldWrite32(out, 20, length, be);
+    out.set(data, 24);
+    return out;
+  }
+  function convertLegoDimensionsSaveFolder(fileEntries) {
+    if (!Array.isArray(fileEntries) || !fileEntries.length) throw new Error("Seleziona la cartella completa del salvataggio LEGO Dimensions.");
+    const files = [];
+    const seen = new Set();
+    for (const item of fileEntries) {
+      const rawPath = String(item.path || item.webkitRelativePath || item.name || "").replace(/\\\\/g, "/");
+      const name = rawPath.split("/").filter(Boolean).pop();
+      if (!name || !item.bytes) continue;
+      const key = name.toUpperCase();
+      if (seen.has(key)) throw new Error("Nome file duplicato nel salvataggio: " + name);
+      seen.add(key);
+      files.push({ name, key, bytes: bytesOf(item.bytes) });
+    }
+    const mainFiles = files.filter(f => f.key === "GAME01" || f.key === "V2GAME01");
+    if (mainFiles.length !== 1) throw new Error("Per LEGO Dimensions serve un solo file principale riconoscibile: GAME01 (PS3) oppure V2GAME01 (PS4).");
+    const mainProbe = ldProbeFile(mainFiles[0].bytes);
+    if (!mainProbe) throw new Error("Header del salvataggio LEGO Dimensions non riconosciuto o versione diversa dalla 13.");
+    const source = mainProbe.platform, target = source === "PS3" ? "PS4" : "PS3";
+    if ((source === "PS3" && mainFiles[0].key !== "GAME01") ||
+        (source === "PS4" && mainFiles[0].key !== "V2GAME01")) {
+      throw new Error("Nome del file principale non coerente con il formato PS3/PS4 rilevato.");
+    }
+    const sfo = files.find(f => f.key === (source === "PS3" ? "PARAM.SFO" : "PARAM.SFO"));
+    if (!sfo) throw new Error("Manca PARAM.SFO: non posso verificare che la cartella appartenga a LEGO Dimensions.");
+    const metadata = inspectParamSfo(sfo.bytes);
+    const title = String(metadata.title || "").toLowerCase();
+    const titleId = String(metadata.titleId || "").toUpperCase();
+    if (!title.includes("lego") || !title.includes("dimensions") || !LD_ALLOWED_IDS.has(titleId)) {
+      throw new Error("Il PARAM.SFO non identifica LEGO Dimensions per una delle edizioni PS3/PS4 supportate.");
+    }
+    const dataFiles = files.filter(f => /^(GAME01|V2GAME01|DLC(?:0[1-9]|[12][0-9]|3[01]))$/.test(f.key));
+    if (!dataFiles.some(f => f.key === mainFiles[0].key)) throw new Error("File principale assente dal set di conversione.");
+    const output = [];
+    const warnings = [
+      "Adattatore specifico LEGO Dimensions, versione salvataggio 13.",
+      "Non include PARAM.SFO, PARAM.PFD, ICON0.PNG, sce_sys, keystone o sealedkey: conserva i metadati generati dal gioco nel tuo slot di destinazione.",
+      "Usa un nuovo slot creato dal gioco/emulatore e conserva una copia dell'originale."
+    ];
+    let totalSwapped = 0;
+    let mainTargetBytes = null;
+    for (const file of dataFiles) {
+      const probe = ldProbeFile(file.bytes);
+      if (!probe || probe.platform !== source || probe.version !== 13) {
+        throw new Error("File " + file.name + " non valido o appartenente a un formato/versione differente.");
+      }
+      let payload = file.bytes.slice(24, 24 + probe.length);
+      const logical = file.key === "GAME01" || file.key === "V2GAME01" ? "MAIN" : "DLC";
+      if (source === "PS4" && logical === "MAIN") payload = ldStripPs4Gap(payload);
+      if (source === "PS4") {
+        const changed = ldSwap64Words(payload);
+        if (!changed.found) throw new Error("Record non riconosciuti nel file " + file.name + "; nessun output scritto.");
+        payload = changed.bytes;
+        totalSwapped += changed.swapped;
+      } else if (source === "PS3") {
+        const changed = ldSwap64Words(payload);
+        if (!changed.found) throw new Error("Record non riconosciuti nel file " + file.name + "; nessun output scritto.");
+        payload = changed.bytes;
+        totalSwapped += changed.swapped;
+      }
+      const outName = logical === "MAIN" ? (target === "PS3" ? "GAME01" : "V2GAME01") : file.name;
+      const built = ldBuildFile(payload, target, probe.checksum, logical);
+      if (logical === "MAIN") mainTargetBytes = built;
+      output.push({ name: outName, bytes: built });
+    }
+    if (!mainTargetBytes) throw new Error("Conversione interrotta: file principale non generato.");
+    if (target === "PS4") {
+      const targetPayloadLength = ldRead32(mainTargetBytes, 20, false);
+      const legacyLength = LD_LEGACY_LENGTH_V13 + 8;
+      if (targetPayloadLength < legacyLength) throw new Error("Il file principale è troppo corto per generare il file GAME01 richiesto da PS4.");
+      const legacy = mainTargetBytes.slice(0, 24 + legacyLength);
+      ldWrite32(legacy, 20, legacyLength, false);
+      output.push({ name: "GAME01", bytes: legacy });
+    }
+    const zipFiles = output.map(x => ({ name: x.name, bytes: x.bytes }));
+    const info = new TextEncoder().encode(
+      "SaveTransfer - LEGO Dimensions " + source + " -> " + target + "\n" +
+      "Conversione del payload dati versione 13.\n" +
+      "Campi a 64 bit riordinati: " + totalSwapped + "\n\n" +
+      warnings.join("\n") + "\n"
+    );
+    zipFiles.push({ name: "SaveTransfer-LEGGIMI.txt", bytes: info });
+    return {
+      blob: makeZip(zipFiles),
+      name: "LEGO-Dimensions-" + source + "-to-" + target + ".zip",
+      report: { valid: true, game: "LEGO Dimensions", source, target, version: 13,
+        convertedFiles: output.length, swappedFields: totalSwapped, payloadConverted: true,
+        warnings }
+    };
+  }
+
   // Crea un archivio di backup integro di una cartella PS3/PS4; non converte il payload.
   function packagePlayStationSaveFolder(fileEntries) {
     const report = inspectPlayStationSaveFolder(fileEntries);
