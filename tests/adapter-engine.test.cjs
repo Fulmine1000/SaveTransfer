@@ -488,7 +488,7 @@ function writeBe32(bytes, offset, value) {
   bytes[offset + 2] = value >>> 8; bytes[offset + 3] = value;
 }
 function makeGta5Payload(schemaByte = 0x5a, pmapVersion = 0x1c) {
-  const b = new Uint8Array(100);
+  const b = new Uint8Array(112);
   b.set(Buffer.from("PSIN", "ascii"), 0);
   writeBe32(b, 4, 16); // relative PMAP pointer, not a game version
 
@@ -509,13 +509,13 @@ function makeGta5Payload(schemaByte = 0x5a, pmapVersion = 0x1c) {
   b.fill(schemaByte, 68, 72);
 
   b.set(Buffer.from("PSIG", "ascii"), 72);
-  b.set(Buffer.from("CHKS", "ascii"), 80);
-  writeBe32(b, 84, 0x14);
-  writeBe32(b, 88, 100);
-  b.fill(0x70, 96, 100);
-  const range = b.slice(0, 100);
-  range.fill(0, 88, 96);
-  writeBe32(b, 92, A.gta5Joaat(range, 0x3fac7125));
+  b.set(Buffer.from("CHKS", "ascii"), 92);
+  writeBe32(b, 96, 0x14);
+  writeBe32(b, 100, 112);
+  b.fill(0x70, 108, 112);
+  const range = b.slice(0, 112);
+  range.fill(0, 100, 108);
+  writeBe32(b, 104, A.gta5Joaat(range, 0x3fac7125));
   return b;
 }
 function makeGta5Ps4Plain(payload) {
