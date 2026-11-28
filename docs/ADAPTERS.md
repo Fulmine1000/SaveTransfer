@@ -67,7 +67,7 @@ Eseguire `npm test` con Node.js 20 o superiore. I test coprono anche PARAM.SFO s
 
 **Non implementato:** traduzione tra schemi PSO/PSCH differenti, aggiornamento di `PARAM.PFD`, re-signing dell'account PS3, confezionamento del contenitore PS4 e migrazione GTA Online. Il file PS4 deve provenire da un export già reso accessibile dallo strumento usato sulla console. Il file risultante va inserito in uno slot già creato dal gioco e poi gestito con gli strumenti legittimi di backup/import della piattaforma. Non è stato eseguito un collaudo con salvataggi reali o hardware; i test automatici usano fixture sintetiche.
 
-Il riferimento di sviluppo PS3 è l'edizione europea BLES01807 versione 1.27. Le differenze di versione non vengono ignorate: se il blocco PSCH non è identico, la conversione viene bloccata.
+**Copertura delle revisioni:** l'adattatore non è vincolato a GTA V 1.27 né a un singolo Title ID. Riconosce i file interni PS3 `RAGE.SAV` e PS4 `SGTA50000` in base alla struttura binaria, legge la versione PSO e calcola un'impronta del blocco PSCH. La versione della patch del gioco non è sempre ricavabile dal solo file interno, quindi viene indicata come non determinata invece di inventarla. Decifratura/controllo checksum sono progettati per tutte le revisioni che rispettano questo formato. La conversione cross-platform è consentita soltanto quando versione PSO e schema PSCH coincidono esattamente; se una patch cambia lo schema, l'operazione si ferma finché non viene aggiunto un mapper verificato per quella coppia di revisioni. Non è quindi una promessa di conversione universale per ogni patch.
 
 ### Altri giochi PS3 / PS4 in ricerca
 
