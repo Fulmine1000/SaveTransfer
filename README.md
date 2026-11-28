@@ -1,6 +1,16 @@
 # SaveTransfer
 
-Laboratorio web indipendente per analizzare file di salvataggio e documentare percorsi di trasferimento tra piattaforme.
+Laboratorio web indipendente, gratuito e con codice pubblico per analizzare file di salvataggio e documentare percorsi di trasferimento tra piattaforme.
+
+## Impegno: tutto gratis
+- Nessun abbonamento, piano premium, licenza a pagamento o sistema di crediti previsto dal progetto.
+- Nessuna API a pagamento richiesta per l'analisi locale.
+- Nessun account obbligatorio per usare le funzioni del browser.
+- I file vengono analizzati localmente: non è necessario acquistare spazio cloud.
+- Il progetto punta a usare software open source e hosting con piano gratuito (ad esempio GitHub Pages).
+- Se un servizio esterno gratuito introduce limiti o diventa a pagamento, SaveTransfer dovrà offrire un'alternativa gratuita o dichiarare chiaramente il limite. Le funzioni essenziali non dovranno essere bloccate dietro un pagamento.
+
+Nota: l'hosting e i servizi di terze parti hanno condizioni proprie, che possono cambiare. Il progetto non può garantire che un fornitore esterno mantenga per sempre il proprio piano gratuito; per questo l'applicazione deve restare il più possibile statica e autonoma.
 
 ## Copertura
 Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, Nintendo, PC, Steam Deck e dispositivi mobili. Il catalogo iniziale contiene titoli di molte serie; non è una lista chiusa. Un gioco non presente può comunque essere inserito nell'analisi: il nome è libero e il file viene esaminato localmente.
