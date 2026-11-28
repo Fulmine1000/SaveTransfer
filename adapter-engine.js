@@ -1457,6 +1457,8 @@
       payloadBytes: decoded.bytes.length - decoded.payloadOffset,
       psoVersion: decoded.schema.psoVersion,
       schemaBytes: decoded.schema.schemaSize,
+      schemaFingerprint: gta5Joaat(decoded.schema.schema, 0).toString(16).padStart(8, "0"),
+      revision: { psoVersion: decoded.schema.psoVersion, gamePatch: null },
       checksum: { valid: decoded.checksum.valid, stored: decoded.checksum.stored, computed: decoded.checksum.computed },
       warning: "La cifratura interna GTA V è stata verificata. La firma/account della cartella PS3 PARAM.PFD o il contenitore PS4 restano separati."
     };
@@ -1468,7 +1470,9 @@
       blob: new Blob([decoded.bytes], { type: "application/octet-stream" }), name,
       report: { platform: decoded.platform, encrypted: decoded.encrypted, title: decoded.title || null,
         checksumValid: decoded.checksum.valid, psoVersion: decoded.schema.psoVersion,
-        schemaBytes: decoded.schema.schemaSize }
+        schemaBytes: decoded.schema.schemaSize,
+        schemaFingerprint: gta5Joaat(decoded.schema.schema, 0).toString(16).padStart(8, "0"),
+        gamePatch: null }
     };
   }
   function encryptGta5Save(input) {
@@ -1504,6 +1508,8 @@
       name: targetPlatform === "PS3" ? "RAGE.SAV" : "SGTA50000",
       report: { game: "Grand Theft Auto V", source: source.platform, target: targetPlatform,
         payloadConverted: true, checksumRebuilt: true, schemaMatched: true,
+        sourcePsoVersion: a.psoVersion, targetPsoVersion: b.psoVersion,
+        schemaFingerprint: gta5Joaat(a.schema, 0).toString(16).padStart(8, "0"),
         warning: "Sostituisci solo il file dati nel salvataggio di destinazione già creato dal gioco. Le firme/account PS3 e il contenitore/account PS4 non vengono modificati." }
     };
   }
@@ -1644,7 +1650,7 @@
         psFolderInput.click();
       });
 
-      addButton("GTA V: analizza e decifra RAGE.SAV / SGTA50000", async () => {
+      addButton("GTA V (tutte le revisioni riconosciute): analizza e decifra", async () => {
         const selected = fileInput.files ? Array.from(fileInput.files) : [];
         if (selected.length !== 1) throw new Error("Seleziona un solo file GTA V: RAGE.SAV (PS3) oppure SGTA50000 (PS4).");
         const result = decryptGta5Save(await selected[0].arrayBuffer());
@@ -1660,7 +1666,7 @@
         downloadBlob(result.blob, result.name);
         status.textContent = "File GTA V " + result.report.platform + " ricifrato. Checksum CHKS ricostruito. La firma/account della console resta separata.";
       });
-      addButton("GTA V: converti PS3 ↔ PS4 (sorgente + modello)", async () => {
+      addButton("GTA V: converti PS3 ↔ PS4 (revisioni con schema compatibile)", async () => {
         const selected = fileInput.files ? Array.from(fileInput.files) : [];
         if (selected.length !== 2) throw new Error("Seleziona due file: il salvataggio sorgente e un salvataggio modello già creato dal gioco sulla piattaforma di destinazione.");
         const [first, second] = await Promise.all(selected.map(file => file.arrayBuffer()));
