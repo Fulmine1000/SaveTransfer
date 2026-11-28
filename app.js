@@ -4,7 +4,10 @@ const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(2)+' KB':(n/1048576).toFix
 let file=null;
 const platforms=['PlayStation 1','PlayStation 2','PlayStation 3','PlayStation 4','PlayStation 5','PSP','PS Vita','Xbox','Xbox 360','Xbox One','Xbox Series X|S','Nintendo NES','Super Nintendo','Nintendo 64','GameCube','Wii','Wii U','Nintendo Switch','Nintendo DS','Nintendo 3DS','PC / Windows','Linux','macOS','Steam Deck','Android','iOS','Altro / Non so'];
 const games=[
-['Grand Theft Auto V','PS3 / PS4 / PS5 / Xbox / PC','unknown','Non verificato','I formati e i percorsi dipendono da edizione, piattaforma e versione.'],
+['Grand Theft Auto V','PS3 BLES01807 1.27 ↔ PS4 (file interni decifrati)','research','Adattatore sperimentale','Decifratura AES/CHKS e verifica PSO/PSCH implementate; conversione cross-gen consentita solo con schema identico e modello di destinazione.'],
+['L.A. Noire','PS3 / PS4','research','In ricerca','Esistono riferimenti a strumenti di analisi dei salvataggi; manca ancora un adattatore SaveTransfer verificato.'],
+['Diablo III','PS3 / PS4','research','In ricerca','Formati e strutture di ciascuna edizione da confrontare prima di convertire.'],
+['Alien: Isolation','PS3 / PS4','research','In ricerca','Verifica checksum e struttura specifica per piattaforma ancora da implementare.'],
 ['LEGO Dimensions','PS3 (RPCS3) ↔ PS4 (shadPS4)','research','Adattatore sperimentale','Conversione specifica per versione 13; usare uno slot di prova e conservare i metadati di destinazione.'],
 ['Minecraft','Java / Bedrock · console · mobile','official','Percorso ufficiale da verificare','Mondi e progressi dipendono da edizione, account e servizi supportati.'],
 ['The Witcher 3: Wild Hunt','PC / PlayStation / Xbox / Switch','official','Percorso ufficiale da verificare','Cross-progression soggetta a versioni e account supportati.'],
