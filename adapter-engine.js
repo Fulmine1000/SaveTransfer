@@ -316,8 +316,8 @@
     }
     if (!ifc.length) throw new Error("Tabella indiretta FAT PS2 assente.");
     function fatValue(cluster) {
-      if (cluster < allocOffset || cluster >= allocEnd) throw new Error("Cluster non allocabile nella catena FAT: " + cluster);
-      const index = cluster - allocOffset;
+      if (cluster >= allocEnd) throw new Error("Cluster non allocabile nella catena FAT: " + cluster);
+      const index = cluster;
       const indirectIndex = Math.floor(index / 256);
       const indirectOffset = indirectIndex % 256;
       const doubleIndex = Math.floor(indirectIndex / 256);
@@ -327,7 +327,7 @@
       return readU32(readCluster(fatCluster), (index % 256) * 4);
     }
     function chainFor(first) {
-      if (first < allocOffset || first >= allocEnd) throw new Error("Primo cluster PS2 fuori intervallo.");
+      if (first >= allocEnd) throw new Error("Primo cluster PS2 fuori intervallo.");
       const chain = [], seen = new Set();
       let current = first;
       for (let n = 0; n < clustersPerCard; n++) {
@@ -337,7 +337,7 @@
         if (value === 0xffffffff) return chain;
         if ((value & 0x80000000) === 0) throw new Error("La catena FAT PS2 punta a un cluster libero.");
         current = value & 0x7fffffff;
-        if (current < allocOffset || current >= allocEnd) throw new Error("Puntatore FAT PS2 fuori intervallo.");
+        if (current >= allocEnd) throw new Error("Puntatore FAT PS2 fuori intervallo.");
       }
       throw new Error("Catena FAT PS2 troppo lunga.");
     }
@@ -348,7 +348,7 @@
       const out = new Uint8Array(length);
       let pos = 0;
       for (const c of chain) {
-        const part = readCluster(c);
+        const part = readCluster(allocOffset + c);
         const take = Math.min(part.length, length - pos);
         if (take <= 0) break;
         out.set(part.subarray(0, take), pos); pos += take;
@@ -362,9 +362,9 @@
       name: ascii(buf, off + 0x40, off + 0x60)
     });
     function readDirectory(cluster) {
-      const chain = cluster === rootCluster && cluster < allocOffset ? [cluster] : chainFor(cluster);
+      const chain = chainFor(cluster);
       const bytes = new Uint8Array(chain.length * clusterSize);
-      chain.forEach((c, i) => bytes.set(readCluster(c), i * clusterSize));
+      chain.forEach((c, i) => bytes.set(readCluster(allocOffset + c), i * clusterSize));
       const entries = [];
       for (let off = 0; off + 512 <= bytes.length; off += 512) {
         const e = entry(bytes, off);
