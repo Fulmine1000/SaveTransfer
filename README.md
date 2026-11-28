@@ -23,6 +23,7 @@ Il progetto è pensato per giochi di qualsiasi genere e per PlayStation, Xbox, N
 - Lettura nome, dimensione, MIME, data, primi byte e hash SHA-256.
 - Riconoscimento preliminare di alcuni contenitori/firme (ZIP, SQLite, PDF, DDS, ELF, JSON, XML e categorie basate sull'estensione).
 - Catalogo con stati espliciti e modulo richieste via GitHub Issues.
+- Estrazione di salvataggi da memory card PS2 RAW e conversione in contenitori `.psu` EMS/uLaunchELF.
 - Primo motore adattatori: memory card PS1 raw MCR/MCD ↔ singolo MCS, con controllo della directory e verifica del risultato.
 - Preparazione di un file GameCube GCI nel percorso ZIP GCI Folder di Dolphin, preservando il file originale.
 - Estrazione dei file dalle memory card PS2 `.ps2` RAW, con e senza spare area, ricostruendo directory e catene FAT.
