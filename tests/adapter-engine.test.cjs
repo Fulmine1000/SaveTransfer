@@ -479,3 +479,92 @@ test("LEGO Dimensions converter refuses unrelated game IDs and malformed payload
     { path: "PS3/SAVEDATA/BLES02105000/GAME01", bytes: new Uint8Array([1, 2, 3]) }
   ]), /Header del salvataggio/);
 });
+
+function hexBytes(hex) {
+  return Uint8Array.from(hex.match(/../g).map(x => parseInt(x, 16)));
+}
+function writeBe32(bytes, offset, value) {
+  bytes[offset] = value >>> 24; bytes[offset + 1] = value >>> 16;
+  bytes[offset + 2] = value >>> 8; bytes[offset + 3] = value;
+}
+function makeGta5Payload(schemaByte = 0x5a) {
+  const b = new Uint8Array(88);
+  b.set(Buffer.from("PSIN", "ascii"), 0);
+  writeBe32(b, 4, 0x00010000);
+  b.set(Buffer.from("PSCH", "ascii"), 16);
+  writeBe32(b, 20, 16);
+  b.fill(schemaByte, 24, 32);
+  b.set(Buffer.from("PSIG", "ascii"), 32);
+  b.set(Buffer.from("CHKS", "ascii"), 64);
+  writeBe32(b, 68, 0x14);
+  writeBe32(b, 72, 84);
+  b.fill(0x70, 80, 84);
+  const range = b.slice(0, 84);
+  range.fill(0, 72, 80);
+  writeBe32(b, 76, A.gta5Joaat(range, 0x3fac7125));
+  return b;
+}
+function makeGta5Ps4Plain(payload) {
+  const b = new Uint8Array(0x114 + payload.length);
+  writeBe32(b, 0, 1);
+  const title = Buffer.from("GTA V Test Save", "utf16le");
+  b.set(title.subarray(0, 256), 4);
+  const seed = A.gta5Joaat(Uint8Array.from([1, 0, 0, 0]), 0);
+  writeBe32(b, 0x104, A.gta5Joaat(b.subarray(4, 0x104), seed));
+  b.set(payload, 0x114);
+  return b;
+}
+
+test("GTA V AES-256 ECB matches the standard AES-256 known-answer vector", () => {
+  const key = hexBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+  const plain = hexBytes("00112233445566778899aabbccddeeff");
+  const expected = "8ea2b7ca516745bfeafc49904b496089";
+  const encrypted = A.gta5AesEcb(plain, true, key);
+  assert.equal(Buffer.from(encrypted).toString("hex"), expected);
+  assert.deepEqual(A.gta5AesEcb(encrypted, false, key), plain);
+});
+
+test("GTA V PS3 and PS4 save crypto decrypts, validates CHKS and re-encrypts", async () => {
+  const payload = makeGta5Payload();
+  const ps3Enc = A.encryptGta5Save(payload);
+  assert.equal(ps3Enc.report.platform, "PS3");
+  const ps3Bytes = new Uint8Array(await ps3Enc.blob.arrayBuffer());
+  const ps3Info = A.inspectGta5Save(ps3Bytes);
+  assert.equal(ps3Info.platform, "PS3");
+  assert.equal(ps3Info.encrypted, true);
+  assert.equal(ps3Info.checksum.valid, true);
+  const ps3Dec = A.decryptGta5Save(ps3Bytes);
+  assert.deepEqual(new Uint8Array(await ps3Dec.blob.arrayBuffer()), payload);
+
+  const ps4Plain = makeGta5Ps4Plain(payload);
+  const ps4Enc = A.encryptGta5Save(ps4Plain);
+  assert.equal(ps4Enc.report.platform, "PS4");
+  const ps4Bytes = new Uint8Array(await ps4Enc.blob.arrayBuffer());
+  const ps4Info = A.inspectGta5Save(ps4Bytes);
+  assert.equal(ps4Info.platform, "PS4");
+  assert.equal(ps4Info.encrypted, true);
+  assert.equal(ps4Info.checksum.valid, true);
+  const ps4Dec = A.decryptGta5Save(ps4Bytes);
+  assert.deepEqual(new Uint8Array(await ps4Dec.blob.arrayBuffer()), ps4Plain);
+});
+
+test("GTA V PS3 to PS4 and PS4 to PS3 conversion requires identical PSO schema", async () => {
+  const payload = makeGta5Payload();
+  const ps3 = new Uint8Array(await A.encryptGta5Save(payload).blob.arrayBuffer());
+  const ps4Template = new Uint8Array(await A.encryptGta5Save(makeGta5Ps4Plain(payload)).blob.arrayBuffer());
+  const forward = A.convertGta5Save(ps3, ps4Template);
+  assert.equal(forward.report.source, "PS3");
+  assert.equal(forward.report.target, "PS4");
+  const forwardBytes = new Uint8Array(await forward.blob.arrayBuffer());
+  assert.equal(A.inspectGta5Save(forwardBytes).platform, "PS4");
+
+  const reverse = A.convertGta5Save(forwardBytes, ps3);
+  assert.equal(reverse.report.source, "PS4");
+  assert.equal(reverse.report.target, "PS3");
+  const reverseBytes = new Uint8Array(await reverse.blob.arrayBuffer());
+  assert.equal(A.inspectGta5Save(reverseBytes).platform, "PS3");
+  assert.deepEqual(new Uint8Array(await A.decryptGta5Save(reverseBytes).blob.arrayBuffer()), payload);
+
+  const incompatible = new Uint8Array(await A.encryptGta5Save(makeGta5Ps4Plain(makeGta5Payload(0x33))).blob.arrayBuffer());
+  assert.throws(() => A.convertGta5Save(ps3, incompatible), /schema PSO\/PSCH/);
+});
