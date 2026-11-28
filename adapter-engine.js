@@ -289,7 +289,7 @@
         buttons.appendChild(button);
       };
       addButton("PS1: estrai i salvataggi da MCR/MCD", async () => {
-        const f = fileInput.files && fileInput.files[0];
+        const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
         if (!f) throw new Error("Seleziona prima un file.");
         const ext = f.name.split(".").pop().toLowerCase();
         if (!["mcr", "mcd", "mc"].includes(ext)) throw new Error("Seleziona una memory card PS1 .mcr, .mcd o .mc.");
