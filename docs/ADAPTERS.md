@@ -1,0 +1,25 @@
+# Stato degli adattatori SaveTransfer
+
+Questo documento distingue la conversione di contenitori dalla conversione del formato interno di un gioco. Un output che conserva i byte originali non è una conversione cross-platform del salvataggio.
+
+## Implementati nel ramo work/adapter-engine
+
+### PlayStation 1 — memory card raw MCR/MCD e singolo MCS
+- Verifica l'immagine raw da 131072 byte, firma MC e checksum XOR dell'header.
+- Legge le 15 directory entry e verifica checksum, dimensione, stati e catena dei blocchi.
+- Estrae ogni salvataggio attivo in un file MCS (directory frame da 128 byte + blocchi originali).
+- Ricostruisce una memory card raw MCR da un singolo MCS, riallocando i blocchi e rigenerando directory entry e checksum.
+- Verifica nuovamente la memory card generata e consente il download.
+- Non modifica il contenuto proprietario del singolo salvataggio e non converte un salvataggio PS1 nel formato di un altro gioco o di un'altra console.
+
+### Nintendo GameCube — GCI verso Dolphin GCI Folder
+- Controlla l'estensione, la dimensione (64 byte di header + blocchi interi da 8192 byte), Game ID, Maker ID e regione.
+- Crea un archivio ZIP nel percorso `REGION/Card A/<file>.gci` richiesto dal flusso GCI Folder di Dolphin.
+- Il GCI viene copiato byte per byte; non è ricodificato e non viene trasformato in una memory card RAW.
+- Il pacchetto è una preparazione del contenitore per Dolphin, non una conversione tra console.
+
+## Non implementati
+PS2, PS3, PS4, PS5, PSP, PS Vita, Xbox, Xbox 360, Xbox One, Xbox Series, Switch, Wii, Wii U, DS, 3DS, PC e mobile restano non supportati come conversioni automatiche in questo ramo. I file possono ancora essere analizzati genericamente, ma non viene prodotto un falso output convertito.
+
+## Test
+Eseguire `npm test` con Node.js 20 o superiore. I test coprono il round-trip MCS → MCR → MCS, il rifiuto di checksum errati e la preparazione GCI. I test automatici non sostituiscono il collaudo di importazione nel software/gioco reale.
