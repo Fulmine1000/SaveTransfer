@@ -69,3 +69,15 @@ I file vengono letti localmente tramite File API e Web Crypto. Il frontend non l
 L'adattatore riconosce il file principale, verifica l'intestazione e il `PARAM.SFO` (edizioni PS3 BLES02105/BLUS31488 e PS4 CUSA01176), riallinea l'ordine dei campi a 64 bit del payload, gestisce l'allineamento PS4 e genera i file dati nel layout atteso. Ignora le opzioni non traducibili e non include i metadati dello slot di destinazione.
 
 **Importante:** questo adattatore è per i file leggibili degli emulatori RPCS3 e shadPS4, non è un convertitore universale per i salvataggi USB cifrati delle console retail. Crea prima uno slot di destinazione nel gioco/emulatore, conserva i suoi metadati (`PARAM.SFO`/icone PS3 oppure `sce_sys` PS4), sostituisci soltanto i file dati e usa sempre uno slot di prova. Il formato è specifico del gioco e la conversione deve essere collaudata con salvataggi reali prima di considerarla stabile.
+
+
+### GTA V — adattatore PS3 / PS4 sperimentale
+
+SaveTransfer include ora un'implementazione indipendente del livello interno dei file GTA V:
+- PS3: file `RAGE.SAV`, decifratura/ricifratura AES-256-ECB, verifica e ricostruzione del checksum `CHKS`.
+- PS4: file dati `SGTA50000`, header di salvataggio, hash del titolo, decifratura/ricifratura del payload e verifica `CHKS`.
+- Conversione PS3 ↔ PS4: richiede due file, il sorgente e un salvataggio modello creato dal gioco sulla piattaforma di destinazione. Per sicurezza viene generato un file convertito solo se versione PSO e blocco schema `PSCH` coincidono byte per byte. Se gli schemi differiscono, l'operazione viene rifiutata anziché copiare dati incompatibili.
+
+**Limiti:** l'adattatore lavora sul livello interno GTA V. Non decifra o ricostruisce `PARAM.PFD`, firme/account PS3 o il contenitore di salvataggio PS4. I file PS4 devono essere già esportati in forma accessibile dal relativo strumento di salvataggio. La conversione non è ancora validata con salvataggi reali su console. Il profilo PS3 europeo BLES01807 versione 1.27 è un riferimento di sviluppo, non una garanzia che qualunque versione PS4 abbia uno schema compatibile. Conserva sempre un backup.
+
+Altri candidati in ricerca per PS3/PS4: L.A. Noire, Diablo III e Alien: Isolation. Sono nel catalogo come ricerca, non come convertitori già disponibili.
