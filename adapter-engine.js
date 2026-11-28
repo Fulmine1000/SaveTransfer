@@ -1306,7 +1306,14 @@
             size: file.size,
             bytes: await file.arrayBuffer()
           })));
-          if (psFolderAction === "backup") {
+          if (psFolderAction === "lego") {
+            const result = convertLegoDimensionsSaveFolder(entries);
+            downloadBlob(result.blob, result.name);
+            status.textContent = result.report.game + ": conversione " + result.report.source + " → " +
+              result.report.target + " completata per " + result.report.convertedFiles +
+              " file dati. Campi a 64 bit riordinati: " + result.report.swappedFields +
+              ". Conserva i metadati dello slot di destinazione.";
+          } else if (psFolderAction === "backup") {
             const result = packagePlayStationSaveFolder(entries);
             downloadBlob(result.blob, result.name);
             status.textContent = "Backup ZIP creato: " + result.report.platform + ", " +
@@ -1327,6 +1334,10 @@
       });
       addButton("PS3/PS4: crea backup ZIP della cartella", async () => {
         psFolderAction = "backup";
+        psFolderInput.click();
+      });
+      addButton("LEGO Dimensions: converti PS3 ↔ PS4", async () => {
+        psFolderAction = "lego";
         psFolderInput.click();
       });
       addButton("PlayStation: analizza PARAM.SFO", async () => {
