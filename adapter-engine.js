@@ -760,6 +760,7 @@
       const panel = document.querySelector("#tool .panel");
       const fileInput = document.getElementById("file");
       if (!panel || !fileInput) return;
+      fileInput.multiple = true;
       const area = document.createElement("div");
       area.id = "adapterActions";
       area.className = "meta";
@@ -815,6 +816,16 @@
         const zip = makeZip(result.outputs.map(x => ({ name: x.name, bytes: x.bytes })));
         downloadBlob(zip, "PS1-Salvataggi-Estratti.zip");
         status.textContent = result.outputs.length + " salvataggio/i estratto/i da " + unwrapped.container + " in formato MCS. " + result.report.freeBlocks + " blocchi liberi rilevati.";
+      });
+      addButton("PS1: combina più MCS in una memory card", async () => {
+        const selected = fileInput.files ? Array.from(fileInput.files) : [];
+        if (selected.length < 2) throw new Error("Seleziona almeno due file MCS insieme.");
+        if (selected.some(file => !/\\.mcs$/i.test(file.name))) throw new Error("Tutti i file selezionati devono essere MCS.");
+        const inputs = await Promise.all(selected.map(file => file.arrayBuffer()));
+        const result = buildMcrFromMcsFiles(inputs);
+        downloadBlob(new Blob([result.bytes], { type: "application/octet-stream" }), result.name);
+        status.textContent = result.saves.length + " salvataggi inseriti nella memory card PS1. Blocchi usati: " +
+          result.saves.reduce((n, save) => n + save.blocks, 0) + "/15. Verifica interna superata.";
       });
       addButton("PS1: crea memory card MCR da MCS", async () => {
         const f = (fileInput.files && fileInput.files[0]) || root.SaveTransferSelectedFile;
